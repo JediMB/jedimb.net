@@ -9,11 +9,11 @@ export default class ContentEditable extends HTMLElement {
     static FALSE = Object.freeze('false');
     static PLAINTEXT_ONLY = Object.freeze('plaintext-only');
 
-    #shadowRoot;
+    #clipboard;
     /** @type {HTMLElement} */ #content;
     /** @type {HTMLElement} */ #editable;
     #formatter;
-    #clipboard;
+    #shadowRoot;
 
     #allowedContentTypes;
     #subContentType;
@@ -39,8 +39,7 @@ export default class ContentEditable extends HTMLElement {
         this.#formatter = new ContentTextFormatter(this.#content);
         this.#clipboard = new ContentClipboardManager(this.#content, this.#validInlineTags);
 
-        const css = new CSSStyleSheet();
-        css.replaceSync(`
+        this._addCSS(`
             :focus-visible,
             :-moz-focusring {
                 --_focus-color: var(--clr-primary-dark);
@@ -51,7 +50,6 @@ export default class ContentEditable extends HTMLElement {
                 cursor: pointer;
             }
         `);
-        this.#shadowRoot.adoptedStyleSheets.push(css);
     }
 
     focusWithin() {
@@ -115,6 +113,13 @@ export default class ContentEditable extends HTMLElement {
     /** @param {string[]} validInlineTags  */
     setValidInlineTags(validInlineTags) {
         this.#validInlineTags = [...validInlineTags];
+    }
+
+    /** @param {string} css */
+    _addCSS(css) {
+        const stylesheet = new CSSStyleSheet();
+        stylesheet.replaceSync(css);
+        this.#shadowRoot.adoptedStyleSheets.push(stylesheet);
     }
 
     /** @param {HTMLElement} [element=null]  */
