@@ -13,6 +13,7 @@ export default class ContentEditable extends HTMLElement {
     /** @type {HTMLElement} */ #content;
     /** @type {HTMLElement} */ #editable;
     #formatter;
+    #placeholderStyleSheet;
     #shadowRoot;
     #toolbar;
 
@@ -91,6 +92,9 @@ export default class ContentEditable extends HTMLElement {
                 cursor: pointer;
             }
         `);
+
+        this.#placeholderStyleSheet = new CSSStyleSheet();
+        this.#shadowRoot.adoptedStyleSheets.push(this.#placeholderStyleSheet);
     }
 
     appendDocumentFragment(fragment) {
@@ -112,6 +116,26 @@ export default class ContentEditable extends HTMLElement {
             this.#content.lastChild?.childNodes?.length
                 || this.#content.lastChild?.textContent.length
         );
+    }
+
+    /**
+     * @param {string} regular 
+     * @param {string} focused 
+     */
+    setPlaceholderText(regular, focused) {
+        this.#placeholderStyleSheet.replaceSync(`
+            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`}:empty {
+                &::before {
+                    content: '${regular}';
+                    opacity: 0.5;
+                }
+                &:focus::before {
+                    content: '${focused}';
+                }
+            }
+        `);
+
+        this.ariaLabel = focused || regular || null;
     }
 
     /**

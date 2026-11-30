@@ -16,6 +16,7 @@ export default class ContentEditorComponent extends HTMLElement {
     #headingText = new Emitter('');
     /** @type {1|2|3|4|5|6} */ #baseHeadingLevel;
     /** @type {string[]} */ #validInlineTags;
+    #placeholders = { regular: '', focused: '' };
 
     /** @type {HTMLHeadingElement} */ #heading;
     /** @type {ContentToolbarElement} */ #toolbar;
@@ -39,6 +40,9 @@ export default class ContentEditorComponent extends HTMLElement {
         this.#headingText.subscribe({next: text => {
             this.#heading.textContent = text;
         }}, {getCurrent: true});
+
+        this.#placeholders.regular = this.dataset.placeholder;
+        this.#placeholders.focused = this.dataset.placeholderFocused;
 
         this.#toolbar = document.createElement(ContentEditorComponent.TOOLBAR_NAME);
         this.appendChild(this.#toolbar);
@@ -123,6 +127,8 @@ export default class ContentEditorComponent extends HTMLElement {
                 event.stopPropagation();
                 /** @type {ContentListElement} */
                 const contentList = document.createElement(ContentEditorComponent.LIST_NAME);
+                contentList.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
+
                 if (event.detail === 'ordered')
                     contentList.setType('ol');
 

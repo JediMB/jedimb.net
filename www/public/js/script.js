@@ -3107,6 +3107,7 @@ class ContentEditable extends HTMLElement {
     /** @type {HTMLElement} */ #content;
     /** @type {HTMLElement} */ #editable;
     #formatter;
+    #placeholderStyleSheet;
     #shadowRoot;
     #toolbar;
 
@@ -3185,6 +3186,9 @@ class ContentEditable extends HTMLElement {
                 cursor: pointer;
             }
         `);
+
+        this.#placeholderStyleSheet = new CSSStyleSheet();
+        this.#shadowRoot.adoptedStyleSheets.push(this.#placeholderStyleSheet);
     }
 
     appendDocumentFragment(fragment) {
@@ -3206,6 +3210,26 @@ class ContentEditable extends HTMLElement {
             this.#content.lastChild?.childNodes?.length
                 || this.#content.lastChild?.textContent.length
         );
+    }
+
+    /**
+     * @param {string} regular 
+     * @param {string} focused 
+     */
+    setPlaceholderText(regular, focused) {
+        this.#placeholderStyleSheet.replaceSync(`
+            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`}:empty {
+                &::before {
+                    content: '${regular}';
+                    opacity: 0.5;
+                }
+                &:focus::before {
+                    content: '${focused}';
+                }
+            }
+        `);
+
+        this.ariaLabel = focused || regular || null;
     }
 
     /**
@@ -5799,6 +5823,7 @@ class ContentEditorComponent extends HTMLElement {
     #headingText = new Emitter('');
     /** @type {1|2|3|4|5|6} */ #baseHeadingLevel;
     /** @type {string[]} */ #validInlineTags;
+    #placeholders = { regular: '', focused: '' };
 
     /** @type {HTMLHeadingElement} */ #heading;
     /** @type {ContentToolbarElement} */ #toolbar;
@@ -5822,6 +5847,9 @@ class ContentEditorComponent extends HTMLElement {
         this.#headingText.subscribe({next: text => {
             this.#heading.textContent = text;
         }}, {getCurrent: true});
+
+        this.#placeholders.regular = this.dataset.placeholder;
+        this.#placeholders.focused = this.dataset.placeholderFocused;
 
         this.#toolbar = document.createElement(ContentEditorComponent.TOOLBAR_NAME);
         this.appendChild(this.#toolbar);
@@ -5906,6 +5934,8 @@ class ContentEditorComponent extends HTMLElement {
                 event.stopPropagation();
                 /** @type {ContentListElement} */
                 const contentList = document.createElement(ContentEditorComponent.LIST_NAME);
+                contentList.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
+
                 if (event.detail === 'ordered')
                     contentList.setType('ol');
 
