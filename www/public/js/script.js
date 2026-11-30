@@ -3146,6 +3146,16 @@ class ContentEditable extends HTMLElement {
         `);
     }
 
+    appendDocumentFragment(fragment) {
+        if (!fragment)
+            return;
+
+        if (!(fragment instanceof DocumentFragment))
+            return console.error('Parameter fragment is not a document fragment');
+
+        this.#content.append(fragment);
+    }
+
     focusWithin() {
         this.#activate();
         this.#content.focus();
@@ -3207,6 +3217,7 @@ class ContentEditable extends HTMLElement {
     /** @param {string[]} validInlineTags  */
     setValidInlineTags(validInlineTags) {
         this.#validInlineTags = [...validInlineTags];
+        this.#clipboard.setValidInlineTags(validInlineTags);
     }
 
     /** @param {string} css */
