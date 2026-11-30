@@ -14,6 +14,7 @@ export default class ContentEditable extends HTMLElement {
     /** @type {HTMLElement} */ #editable;
     #formatter;
     #shadowRoot;
+    #toolbar;
 
     #allowedContentTypes;
     #subContentType;
@@ -39,6 +40,25 @@ export default class ContentEditable extends HTMLElement {
         this.#formatter = new ContentTextFormatter(this.#content);
         this.#clipboard = new ContentClipboardManager(this.#content, this.#validInlineTags);
 
+        this.#toolbar = document.createElement('editable-toolbar');
+        this.#shadowRoot.append(this.#toolbar);
+
+        this.#attachNewSvgButton({title: 'Bold (Ctrl + B)', symbolId: '#svg-text-bold'})
+            .addEventListener('click', () => this.#formatter.toggleTag('b'));
+        this.#attachNewSvgButton({title: 'Italics (Ctrl + I)', symbolId: '#svg-text-italics'})
+            .addEventListener('click', () => this.#formatter.toggleTag('i'));
+        this.#attachNewSvgButton({title: 'Underline (Ctrl + U)', symbolId: '#svg-text-underline'})
+            .addEventListener('click', () => this.#formatter.toggleTag('u'));
+        this.#attachNewSvgButton({title: 'Strikethrough', symbolId: '#svg-text-strikethrough'})
+            .addEventListener('click', () => this.#formatter.toggleTag('s'));
+
+        this.#attachNewSvgButton({title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'})
+            .addEventListener('click', () => this.#clipboard.cut());
+        this.#attachNewSvgButton({title: 'Copy (Ctrl + C)', symbolId: '#svg-content-copy'})
+            .addEventListener('click', () => this.#clipboard.copy());
+        this.#attachNewSvgButton({title: 'Paste (Ctrl + V)\nShift click: paste unformatted (Ctrl + Shift + V)', symbolId: '#svg-content-paste'})
+            .addEventListener('click', () => this.#clipboard.paste());
+
         this._addCSS(`
             :focus-visible,
             :-moz-focusring {
@@ -47,6 +67,27 @@ export default class ContentEditable extends HTMLElement {
             }
 
             ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`}:not([contenteditable]) {
+                cursor: pointer;
+            }
+
+            editable-toolbar {
+                display: none;
+                width: fit-content;
+                height: fit-content;
+                padding: var(--size-s);
+                gap: var(--size-xs);
+            }
+
+            editable-toolbar:focus-within,
+            :is(${this.#allowedContentTypes.join(', ')}):focus-within + editable-toolbar {
+                display: block flex;
+            }
+
+            button {
+                display: inline flex;
+                flex-direction: row;
+                justify-content: center;
+                align-items: center;
                 cursor: pointer;
             }
         `);
@@ -153,6 +194,38 @@ export default class ContentEditable extends HTMLElement {
         this.#formatter.setSubContainer(subContainer);
         
         newEditable.addEventListener('keydown', this.#handleKeyboardCommands);
+    }
+
+    /**
+     * @param {{title: string, symbolId: string}} defaultState
+     * @param {{title: string, symbolId: string}} activeState
+     * @returns {HTMLButtonElement}
+     */
+    #attachNewSvgButton(defaultState, activeState = null) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = defaultState.title;
+        button.ariaLabel = defaultState.title;
+
+        const defaultSvg = this.#symbolToSvg(defaultState.symbolId)
+        const svgs = [ defaultSvg ];
+
+        if (activeState?.title && activeState?.symbolId) {
+            const activeSvg = this.#symbolToSvg(activeState.symbolId);
+
+            if (activeSvg) {
+                svgs.push(activeSvg);
+                defaultSvg.classList.add('inactive-content');
+                activeSvg.classList.add('active-content');
+            }
+
+            button.dataset.titleActive = activeState.title;
+            button.dataset.titleInactive = defaultState.title;
+        }
+
+        button.append(...svgs);
+        this.#toolbar.append(button);
+        return button;
     }
 
     #deactivate() {
@@ -364,5 +437,30 @@ export default class ContentEditable extends HTMLElement {
      * @param {string} element.localName  */
     #isNonVoidElement({localName}) {
         return document.createElement(localName).outerHTML.includes('</');
+    }
+
+    /**
+     * @param {string} symbolId 
+     * @returns {SVGSVGElement|null}
+     */
+    #symbolToSvg(symbolId) {
+        /** @type {SVGSymbolElement} */
+        const symbol = document.querySelector(
+            symbolId[0] === '#' ? symbolId : `#${symbolId}`
+        );
+
+        if (symbol?.localName !== 'symbol')
+            return null;
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('width', '2em');
+        svg.setAttribute('height', '2em');
+
+        for (const {localName, value} of symbol.attributes)
+            localName !== 'id' && svg.setAttribute(localName, value);
+
+        svg.innerHTML = symbol.innerHTML;
+
+        return svg;
     }
 }
