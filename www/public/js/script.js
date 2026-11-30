@@ -3063,7 +3063,7 @@ class ModifierKeys {
  * @param {string} text 
  * @returns {string}
  */
-function fcToLowerCase(text) {
+function firstCharToLowerCase(text) {
     return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
@@ -3072,7 +3072,7 @@ function fcToLowerCase(text) {
  * @param {string} text 
  * @returns {string}
  */
-function fcToUpperCase(text) {
+function firstCharToUpperCase(text) {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -3084,13 +3084,13 @@ function fcToUpperCase(text) {
 function toCamelCase(text, oldCase) {
     switch (oldCase) {
         case 'kebab':
-            return text.toLowerCase().replaceAll(/\-([a-z0-9])/g, (_, char) => char.toUpperCase());
+            return text.toLowerCase().replaceAll(/\-([a-z])/g, (_, char) => char.toUpperCase());
 
         case 'pascal':
-            return fcToLowerCase(text);
+            return firstCharToLowerCase(text);
 
         case 'snake':
-            return text.toLowerCase().replaceAll(/\_([a-z0-9])/g, (_, char) => char.toUpperCase());
+            return text.toLowerCase().replaceAll(/\_([a-z])/g, (_, char) => char.toUpperCase());
 
         default:
             throw new Error('Invalid old case type argument');
@@ -3415,7 +3415,7 @@ class ContentEditable extends HTMLElement {
         const caretPosition = getSelection().getRangeAt(0).getBoundingClientRect()[edge];
         const elementPosition = this.#editable.getBoundingClientRect()[edge];
 
-        const capEdge = fcToUpperCase(edge);
+        const capEdge = firstCharToUpperCase(edge);
         const style = getComputedStyle(this.#editable);
         const margin = style[`margin${capEdge}`];
         const borderWidth = style[`border${capEdge}Width`];
@@ -4245,7 +4245,7 @@ class ContentTextElement extends HTMLElement {
         const caretPos = getSelection().getRangeAt(0).getBoundingClientRect()[edge];
         const elementPos = this.#content.getBoundingClientRect()[edge];
 
-        const capEdge = fcToUpperCase(edge);
+        const capEdge = firstCharToUpperCase(edge);
         const style = getComputedStyle(this.#content);
         const margin = style[`margin${capEdge}`];
         const borderWidth = style[`border${capEdge}Width`];

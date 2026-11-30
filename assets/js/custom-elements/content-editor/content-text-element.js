@@ -2,7 +2,7 @@ import ContentToolbarElement from "/js/custom-elements/content-editor/content-to
 import ContentClipboardManager from "/js/utilities/content-clipboard-manager.js";
 import ContentTextFormatter from "/js/utilities/content-text-formatter.js";
 import ModifierKeys from "/js/utilities/modifier-keys.utility.js";
-import { fcToUpperCase } from "/js/utilities/string.utility.js";
+import { firstCharToUpperCase } from "/js/utilities/string.utility.js";
 
 export default class ContentTextElement extends HTMLElement {
     static PLACEHOLDER_TEXT = 'Click here to input text...';
@@ -311,7 +311,7 @@ export default class ContentTextElement extends HTMLElement {
         const caretPos = getSelection().getRangeAt(0).getBoundingClientRect()[edge];
         const elementPos = this.#content.getBoundingClientRect()[edge];
 
-        const capEdge = fcToUpperCase(edge);
+        const capEdge = firstCharToUpperCase(edge);
         const style = getComputedStyle(this.#content);
         const margin = style[`margin${capEdge}`];
         const borderWidth = style[`border${capEdge}Width`];

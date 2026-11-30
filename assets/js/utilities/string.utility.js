@@ -3,7 +3,7 @@
  * @param {string} text 
  * @returns {string}
  */
-export function fcToLowerCase(text) {
+export function firstCharToLowerCase(text) {
     return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
@@ -12,7 +12,7 @@ export function fcToLowerCase(text) {
  * @param {string} text 
  * @returns {string}
  */
-export function fcToUpperCase(text) {
+export function firstCharToUpperCase(text) {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -24,13 +24,13 @@ export function fcToUpperCase(text) {
 export function toCamelCase(text, oldCase) {
     switch (oldCase) {
         case 'kebab':
-            return text.toLowerCase().replaceAll(/\-([a-z0-9])/g, (_, char) => char.toUpperCase());
+            return text.toLowerCase().replaceAll(/\-([a-z])/g, (_, char) => char.toUpperCase());
 
         case 'pascal':
-            return fcToLowerCase(text);
+            return firstCharToLowerCase(text);
 
         case 'snake':
-            return text.toLowerCase().replaceAll(/\_([a-z0-9])/g, (_, char) => char.toUpperCase());
+            return text.toLowerCase().replaceAll(/\_([a-z])/g, (_, char) => char.toUpperCase());
 
         default:
             throw new Error('Invalid old case type argument');

@@ -1,7 +1,7 @@
 import ContentClipboardManager from "/js/utilities/content-clipboard-manager.js";
 import ContentTextFormatter from "/js/utilities/content-text-formatter.js";
 import ModifierKeys from "/js/utilities/modifier-keys.utility.js";
-import { fcToUpperCase } from "/js/utilities/string.utility.js";
+import { firstCharToUpperCase } from "/js/utilities/string.utility.js";
 
 export default class ContentEditable extends HTMLElement {
     static INHERIT = Object.freeze('inherit');
@@ -321,7 +321,7 @@ export default class ContentEditable extends HTMLElement {
         const caretPosition = getSelection().getRangeAt(0).getBoundingClientRect()[edge];
         const elementPosition = this.#editable.getBoundingClientRect()[edge];
 
-        const capEdge = fcToUpperCase(edge);
+        const capEdge = firstCharToUpperCase(edge);
         const style = getComputedStyle(this.#editable);
         const margin = style[`margin${capEdge}`];
         const borderWidth = style[`border${capEdge}Width`];
