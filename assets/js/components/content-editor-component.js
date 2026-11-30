@@ -106,27 +106,59 @@ export default class ContentEditorComponent extends HTMLElement {
             container.setHeading();
         });
 
-        this.addEventListener('content-text', event => {
-            event.stopPropagation();
-            /** @type {ContentTextElement} */
-            const contentText = document.createElement(ContentEditorComponent.TEXT_NAME);
-            contentText.setValidInlineTags(this.#validInlineTags);
-            
-            if (this.#toolbar.parentElement === this) {
-                this.#insertNewContainer('beforebegin', this.#toolbar, contentText);
-                contentText.focusWithin();
-                return;
-            }
+        this.addEventListener('content-text',
+            /** @param {CustomEvent<{ after: boolean, contents: DocumentFragment }>} event */
+            event => {
+                event.stopPropagation();
+                /** @type {HTMLElement} */
+                const source = event.target;
 
-            this.#toolbar.before(contentText);
-            contentText.focusWithin();
-        });
+                /** @type {ContentTextElement} */
+                const contentText = document.createElement(ContentEditorComponent.TEXT_NAME);
+                contentText.setValidInlineTags(this.#validInlineTags);
+                contentText.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
+                contentText.appendDocumentFragment(event.detail?.contents);
+
+                if (source === this.#toolbar && source.parentElement === this) {
+                    this.#insertNewContainer('beforebegin', source, contentText);
+                    contentText.focusWithin();
+                    return;
+                }
+
+                if (event.detail?.after)
+                    source.after(contentText);
+                else
+                    source.before(contentText);
+
+                contentText.focusWithin();
+            }
+        );
+
+        // this.addEventListener('content-paragraph',
+        //     /** @param {CustomEvent<{ type: 'new'|'previous'|'next', content: DocumentFragment|null }>} event */
+        //     event => {
+        //         /** @type {ContentTextElement} */
+        //         const textElement = event.target;
+
+        //         switch (event.detail.type) {
+        //             case 'new':
+        //                 /** @type {ContentTextElement} */
+        //                 const newText = document.createElement(ContentEditorComponent.TEXT_NAME);
+        //                 newText.setValidInlineTags(this.#validInlineTags);
+        //                 textElement.after(newText);
+        //                 newText.focusWithin();
+        //                 newText.appendDocumentFragment(event.detail.content);
+        //                 break;
+        //         }
+        //     }
+        // );
 
         this.addEventListener('content-list', /** @param {CustomEvent<'ordered'|'unordered'} event */
             event => {
                 event.stopPropagation();
                 /** @type {ContentListElement} */
                 const contentList = document.createElement(ContentEditorComponent.LIST_NAME);
+                contentList.setValidInlineTags(this.#validInlineTags);
                 contentList.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
 
                 if (event.detail === 'ordered')
@@ -140,25 +172,6 @@ export default class ContentEditorComponent extends HTMLElement {
 
                 this.#toolbar.before(contentList);
                 contentList.focusWithin();
-            }
-        );
-
-        this.addEventListener('content-paragraph',
-            /** @param {CustomEvent<{ type: 'new'|'previous'|'next', content: DocumentFragment|null }>} event */
-            event => {
-                /** @type {ContentTextElement} */
-                const textElement = event.target;
-
-                switch (event.detail.type) {
-                    case 'new':
-                        /** @type {ContentTextElement} */
-                        const newText = document.createElement(ContentEditorComponent.TEXT_NAME);
-                        newText.setValidInlineTags(this.#validInlineTags);
-                        textElement.after(newText);
-                        newText.focusWithin();
-                        newText.appendDocumentFragment(event.detail.content);
-                        break;
-                }
             }
         );
 

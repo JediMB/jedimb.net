@@ -1,5 +1,6 @@
 import ContentClipboardManager from "/js/utilities/content-clipboard-manager.js";
 import ContentTextFormatter from "/js/utilities/content-text-formatter.js";
+import ContentToolbarElement from "/js/custom-elements/content-editor/content-toolbar-element.js";
 import ModifierKeys from "/js/utilities/modifier-keys.utility.js";
 import { firstCharToUpperCase } from "/js/utilities/string.utility.js";
 
@@ -97,6 +98,7 @@ export default class ContentEditable extends HTMLElement {
         this.#shadowRoot.adoptedStyleSheets.push(this.#placeholderStyleSheet);
     }
 
+    /** @param {DocumentFragment|null} fragment  */
     appendDocumentFragment(fragment) {
         if (!fragment)
             return;
@@ -165,8 +167,12 @@ export default class ContentEditable extends HTMLElement {
 
         content.addEventListener('keypress', event => {
             event.stopPropagation();
-            const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
 
+            if (!this.#subContentType)    
+                return this.#activate();
+            
+            const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
+            
             if (childTarget !== this.#editable)
                 this.#focusSubContent(childTarget);
         });
@@ -180,6 +186,8 @@ export default class ContentEditable extends HTMLElement {
             content.append(...this.#content.childNodes);
         else if (this.#subContentType)
             content.append(document.createElement(this.#subContentType));
+        else
+            content.append(document.createTextNode(''));
 
         this.#content?.replaceWith(content);
         this.#content = content;
@@ -307,13 +315,13 @@ export default class ContentEditable extends HTMLElement {
 
     /**
      * @param {'new'|'previous'|'next'} type 
-     * @param {DocumentFragment} [content=null] 
+     * @param {DocumentFragment} [contents=null] 
      */
-    #dispatchEditableEvent(type, content = null) {
+    #dispatchEditableEvent(contents = null) {
         this.dispatchEvent(new CustomEvent(this.localName, {
             bubbles: true,
-            detail: { type: type, ...(type === 'new' ? {content} : {}) }
-        }))
+            detail: { after: true, contents: contents }
+        }));
     }
 
     /**
@@ -399,7 +407,7 @@ export default class ContentEditable extends HTMLElement {
                 this.#focusSubContent(newElement);
             }
             : (fragment) => {
-                this.#dispatchEditableEvent('new', fragment);
+                this.#dispatchEditableEvent(fragment);
             }
 
         for (const range of ranges) {
