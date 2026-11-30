@@ -1,8 +1,6 @@
 import ContentContainerElement from "/js/custom-elements/content-editor/content-container-element.js";
 
 export default class ContentToolbarElement extends HTMLElement {
-    static CONTAINER_NAME = customElements.getName(ContentContainerElement);
-
     /** @type {ShadowRoot} */ #shadowRoot;
     /** @type {HTMLButtonElement} */ #btnContainer;
     /** @type {HTMLButtonElement} */ #btnDirection;
