@@ -6,6 +6,9 @@ export default class ContentTextElement extends ContentEditable {
     connectedCallback() {}
 
     disconnectedCallback() {}
+
+    /** @param {'div'|'p'} localName  */
+    setType(localName) { super.setType(localName); }
 }
 
 customElements.define('content-text', ContentTextElement);
