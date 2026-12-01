@@ -443,7 +443,7 @@ export default class ContentEditable extends HTMLElement {
             ? ['top', previousSibling]
             : ['bottom', nextSibling];
 
-        if (!target || target.className !== neighborAnchor.className)
+        if (!target || target.localName !== neighborAnchor.localName)
             return;
 
         const caretPosition = getSelection().getRangeAt(0).getBoundingClientRect()[edge];
@@ -460,7 +460,9 @@ export default class ContentEditable extends HTMLElement {
             .reduce((accumulator, value) => accumulator + value, 0);
         const result = caretPosition - (elementPosition + expectedDifference);
 
-        if (result !== 0)
+        const quarterLine = Number(style['lineHeight'].split('px')[0]) * 0.25;
+
+        if (Math.abs(result) > quarterLine)
             return;
 
         event.preventDefault();
