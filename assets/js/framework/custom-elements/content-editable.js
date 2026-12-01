@@ -118,15 +118,12 @@ export default class ContentEditable extends HTMLElement {
         this.#content.append(fragment);
     }
 
-    focusWithin() {
-        this.#activate();
-        this.#content.focus();
-
-        getSelection().setPosition(
-            this.#content.lastChild,
-            this.#content.lastChild?.childNodes?.length
-                || this.#content.lastChild?.textContent.length
-        );
+    /**
+     * @param {boolean} toEnd 
+     * @param {number} offset 
+     */
+    focusWithin(toEnd = true, offset = 0) {
+        this.#focusWithin(this.#content, { toEnd, offset });
     }
 
     /**
@@ -136,11 +133,12 @@ export default class ContentEditable extends HTMLElement {
     setPlaceholderText(regular, focused) {
         this.#placeholderStyleSheet.replaceSync(`
             ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`}:empty {
-                &::before {
+                &::after {
                     content: '${regular}';
                     opacity: 0.5;
+                    pointer-events: none;
                 }
-                &:focus::before {
+                &:focus::after {
                     content: '${focused}';
                 }
             }
@@ -169,7 +167,7 @@ export default class ContentEditable extends HTMLElement {
             const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
 
             if (childTarget !== this.#editable)
-                this.#focusSubContent(childTarget, false);
+                this.#focusWithin(childTarget);
         });
 
         content.addEventListener('keypress', event => {
@@ -181,7 +179,7 @@ export default class ContentEditable extends HTMLElement {
             const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
             
             if (childTarget !== this.#editable)
-                this.#focusSubContent(childTarget);
+                this.#focusWithin(childTarget);
         });
 
         this.addEventListener('blur', event => {
@@ -193,8 +191,6 @@ export default class ContentEditable extends HTMLElement {
             content.append(...this.#content.childNodes);
         else if (this.#subContentType)
             content.append(document.createElement(this.#subContentType));
-        else
-            content.append(document.createTextNode(''));
 
         this.#content?.replaceWith(content);
         this.#content = content;
@@ -220,13 +216,16 @@ export default class ContentEditable extends HTMLElement {
                 ? this.#content.firstChild
                 : this.#content
         );
-        
+
         if (newEditable.contentEditable === ContentEditable.TRUE)
             return;
 
         this.#deactivate();
         this.#editable = newEditable;
         newEditable.contentEditable = ContentEditable.TRUE;
+        
+        if (!newEditable.firstChild)
+            newEditable.append(document.createTextNode(''));
         
         const subContainer = this.#subContentType ? newEditable : null;
         this.#clipboard.setSubContainer(subContainer);
@@ -333,25 +332,36 @@ export default class ContentEditable extends HTMLElement {
 
     /**
      * @param {HTMLElement} element 
-     * @param {boolean} [setPosition=true] 
+     * @param {{ toEnd: boolean, offset: number }} positionData 
      */
-    #focusSubContent(element, setPosition = true) {
-        if (!this.#subContentType)
-            return console.error('focusSubContent() called without subContentType');
-
-        if (element.localName !== this.#subContentType)
-            return console.error('focusSubContent called with an invalid element');
+    #focusWithin(element, positionData) {
+        if (element === this.#content) {
+            if (this.#subContentType)
+                element = element.firstElementChild;
+        }
+        else if (element.localName !== this.#subContentType)
+            return console.error('#focusWithin() called with an invalid element');
 
         this.#activate(element);
         element.focus();
 
-        if (setPosition)
-            getSelection().setPosition(
+        if (!positionData)
+            return;
+
+        const selection = getSelection();
+
+        if (positionData.toEnd)
+            selection.setPosition(
                 element.lastChild,
                 element.lastChild?.childNodes?.length
                     || element.lastChild?.textContent.length
             );
+        else
+            selection.setPosition(element.firstChild, 0);
 
+        selection.modify('move', 'backward', 'lineboundary');
+        for (let i = 0; i < positionData.offset; i++)
+            selection.modify('move', 'forward', 'character');
     }
 
     /** @param {KeyboardEvent} event  */
@@ -411,7 +421,7 @@ export default class ContentEditable extends HTMLElement {
                 const newElement = document.createElement(this.#subContentType);
                 newElement.append(fragment);
                 editable.after(newElement);
-                this.#focusSubContent(newElement);
+                this.#focusWithin(newElement);
             }
             : (fragment) => {
                 this.#dispatchEditableEvent(fragment);
@@ -439,14 +449,16 @@ export default class ContentEditable extends HTMLElement {
             ? neighborAnchor.nextElementSibling.nextElementSibling
             : neighborAnchor.nextElementSibling;
         
-        const [edge, target] = event.key === 'ArrowUp'
+        const toEnd = event.key === 'ArrowUp';
+        const [edge, target] = toEnd
             ? ['top', previousSibling]
             : ['bottom', nextSibling];
 
         if (!target || target.localName !== neighborAnchor.localName)
             return;
 
-        const caretPosition = getSelection().getRangeAt(0).getBoundingClientRect()[edge];
+        const selection = getSelection();
+        const caretBlockPosition = selection.getRangeAt(0).getBoundingClientRect()[edge];
         const elementPosition = this.#editable.getBoundingClientRect()[edge];
 
         const capEdge = firstCharToUpperCase(edge);
@@ -458,7 +470,7 @@ export default class ContentEditable extends HTMLElement {
         const expectedDifference = [ margin, borderWidth, padding ]
             .map(p => Number(p.split('px')[0]))
             .reduce((accumulator, value) => accumulator + value, 0);
-        const result = caretPosition - (elementPosition + expectedDifference);
+        const result = caretBlockPosition - (elementPosition + expectedDifference);
 
         const quarterLine = Number(style['lineHeight'].split('px')[0]) * 0.25;
 
@@ -467,10 +479,13 @@ export default class ContentEditable extends HTMLElement {
 
         event.preventDefault();
 
+        selection.modify('extend', 'backward', 'lineboundary');
+        const offset = selection.toString().length;
+
         if (target instanceof ContentEditable)
-            target.focusWithin();
+            target.focusWithin(toEnd, offset);
         else
-            this.#focusSubContent(target);
+            this.#focusWithin(target, { toEnd, offset });
     }
 
     /** 
