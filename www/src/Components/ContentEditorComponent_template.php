@@ -47,6 +47,7 @@ use App\Utils\CSSRenderer;
         min-height: 1em;
         min-width: 1em;
         padding: 1em;
+        cursor: pointer;
 
         & :is(h2, h3, h4, h5, h6):not([contenteditable]) {
             cursor: pointer;

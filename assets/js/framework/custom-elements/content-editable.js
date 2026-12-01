@@ -68,8 +68,17 @@ export default class ContentEditable extends HTMLElement {
                 outline: var(--_focus-width) var(--_focus-style) var(--_focus-color);
             }
 
-            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`}:not([contenteditable]) {
+            :host {
+                cursor: default;
+            }
+
+            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`} {
                 cursor: pointer;
+
+                &[contenteditable="true"],
+                &[contenteditable="plaintext-only"] {
+                    cursor: text;
+                }
             }
 
             editable-toolbar {
@@ -154,8 +163,6 @@ export default class ContentEditable extends HTMLElement {
         content.tabIndex = 0;
 
         content.addEventListener('click', event => {
-            event.stopPropagation();
-
             if (!this.#subContentType)
                 return this.#activate();
             

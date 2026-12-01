@@ -15,7 +15,7 @@ export default class ContentToolbarElement extends HTMLElement {
 
     connectedCallback() {
         if (this.#shadowRoot) {
-            this.#updateConfiguration();
+            this.updateConfiguration();
             return;
         }
 
@@ -95,10 +95,29 @@ export default class ContentToolbarElement extends HTMLElement {
             }
         `);
         this.#shadowRoot.adoptedStyleSheets.push(css);
-        this.#updateConfiguration();
+        this.updateConfiguration();
     }
 
     disconnectedCallback() {}
+
+    updateConfiguration() {
+        /** @type {ContentEditorComponent|ContentContainerElement} */
+        const parent = this.parentElement;
+        const inContainer = parent instanceof ContentContainerElement;
+
+        this.#btnHeadings.forEach((btn, index) => {
+            btn.hidden = !inContainer
+                || parent.hasHeading
+                || this !== this.parentElement.firstChild
+                || parent.headingLevel !== index + 1;
+        });
+        this.#btnDirection.hidden = !inContainer;
+        this.#btnRemove.hidden = !inContainer;
+        this.#btnDivider.hidden = inContainer;
+
+        if (inContainer)
+            this.#updateBtnDirection(parent.contentDirection === 'row');
+    }
 
     /**
      * @param {HTMLButtonElement} button 
@@ -180,25 +199,6 @@ export default class ContentToolbarElement extends HTMLElement {
             : this.#btnDirection.dataset.titleInactive;
         this.#btnDirection.title = newTitle;
         this.#btnDirection.ariaLabel = newTitle;
-    }
-
-    #updateConfiguration() {
-        /** @type {ContentEditorComponent|ContentContainerElement} */
-        const parent = this.parentElement;
-        const inContainer = parent instanceof ContentContainerElement;
-
-        this.#btnHeadings.forEach((btn, index) => {
-            btn.hidden = !inContainer
-                || parent.hasHeading
-                || this !== this.parentElement.firstChild
-                || parent.headingLevel !== index + 1;
-        });
-        this.#btnDirection.hidden = !inContainer;
-        this.#btnRemove.hidden = !inContainer;
-        this.#btnDivider.hidden = inContainer;
-
-        if (inContainer)
-            this.#updateBtnDirection(parent.contentDirection === 'row');
     }
 }
 

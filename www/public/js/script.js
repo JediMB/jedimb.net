@@ -3048,7 +3048,7 @@ class ContentToolbarElement extends HTMLElement {
 
     connectedCallback() {
         if (this.#shadowRoot) {
-            this.#updateConfiguration();
+            this.updateConfiguration();
             return;
         }
 
@@ -3128,10 +3128,29 @@ class ContentToolbarElement extends HTMLElement {
             }
         `);
         this.#shadowRoot.adoptedStyleSheets.push(css);
-        this.#updateConfiguration();
+        this.updateConfiguration();
     }
 
     disconnectedCallback() {}
+
+    updateConfiguration() {
+        /** @type {ContentEditorComponent|ContentContainerElement} */
+        const parent = this.parentElement;
+        const inContainer = parent instanceof ContentContainerElement;
+
+        this.#btnHeadings.forEach((btn, index) => {
+            btn.hidden = !inContainer
+                || parent.hasHeading
+                || this !== this.parentElement.firstChild
+                || parent.headingLevel !== index + 1;
+        });
+        this.#btnDirection.hidden = !inContainer;
+        this.#btnRemove.hidden = !inContainer;
+        this.#btnDivider.hidden = inContainer;
+
+        if (inContainer)
+            this.#updateBtnDirection(parent.contentDirection === 'row');
+    }
 
     /**
      * @param {HTMLButtonElement} button 
@@ -3213,25 +3232,6 @@ class ContentToolbarElement extends HTMLElement {
             : this.#btnDirection.dataset.titleInactive;
         this.#btnDirection.title = newTitle;
         this.#btnDirection.ariaLabel = newTitle;
-    }
-
-    #updateConfiguration() {
-        /** @type {ContentEditorComponent|ContentContainerElement} */
-        const parent = this.parentElement;
-        const inContainer = parent instanceof ContentContainerElement;
-
-        this.#btnHeadings.forEach((btn, index) => {
-            btn.hidden = !inContainer
-                || parent.hasHeading
-                || this !== this.parentElement.firstChild
-                || parent.headingLevel !== index + 1;
-        });
-        this.#btnDirection.hidden = !inContainer;
-        this.#btnRemove.hidden = !inContainer;
-        this.#btnDivider.hidden = inContainer;
-
-        if (inContainer)
-            this.#updateBtnDirection(parent.contentDirection === 'row');
     }
 }
 
@@ -3374,8 +3374,17 @@ class ContentEditable extends HTMLElement {
                 outline: var(--_focus-width) var(--_focus-style) var(--_focus-color);
             }
 
-            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`}:not([contenteditable]) {
+            :host {
+                cursor: default;
+            }
+
+            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`} {
                 cursor: pointer;
+
+                &[contenteditable="true"],
+                &[contenteditable="plaintext-only"] {
+                    cursor: text;
+                }
             }
 
             editable-toolbar {
@@ -3460,8 +3469,6 @@ class ContentEditable extends HTMLElement {
         content.tabIndex = 0;
 
         content.addEventListener('click', event => {
-            event.stopPropagation();
-
             if (!this.#subContentType)
                 return this.#activate();
             
@@ -3577,10 +3584,10 @@ class ContentEditable extends HTMLElement {
         if (editable.contentEditable === ContentEditable.INHERIT)
             return;
 
-        if (editable.textContent.trim() === '') {
+        if (!editable.textContent.trim()) {
             editable.remove();
 
-            if (!this.#content?.childNodes.length)
+            if (!this.#content?.textContent.trim())
                 this.remove();
             return;
         }
@@ -5454,7 +5461,6 @@ class ContentEditorComponent extends HTMLElement {
     /** @type {HTMLHeadingElement} */ #heading;
     /** @type {ContentToolbarElement} */ #toolbar;
     /** @type {ContentDividerElement} */ #divider;
-    /** @type {HTMLElement} */ #previousTarget;
 
     constructor() { super(); }
 
@@ -5484,7 +5490,7 @@ class ContentEditorComponent extends HTMLElement {
             ?? document.createElement(ContentEditorComponent.DIVIDER_NAME);
         this.#divider.setText(this.dataset.dividerText);
 
-        this.addEventListener('mouseover', event => this.#toolbarControl(event));
+        this.addEventListener('click', event => this.#toolbarControl(event));
         this.addEventListener('focusin', event => this.#toolbarControl(event));
 
         this.addEventListener('content-add', event => {
@@ -5537,6 +5543,7 @@ class ContentEditorComponent extends HTMLElement {
             }
 
             container.setHeading();
+            this.#toolbar.updateConfiguration();
         });
 
         this.addEventListener('content-text',
@@ -5563,6 +5570,7 @@ class ContentEditorComponent extends HTMLElement {
                 else
                     source.before(contentText);
 
+                this.#toolbar.updateConfiguration();
                 contentText.focusWithin();
             }
         );
@@ -5585,6 +5593,7 @@ class ContentEditorComponent extends HTMLElement {
                 }
 
                 this.#toolbar.before(contentList);
+                this.#toolbar.updateConfiguration();
                 contentList.focusWithin();
             }
         );
@@ -5620,6 +5629,7 @@ class ContentEditorComponent extends HTMLElement {
         container.setup(anchorElement.parentElement.headingLevel ?? this.#baseHeadingLevel)
         container.append(...contents);
         anchorElement.insertAdjacentElement(where, container);
+        container.append(this.#toolbar);
         return container;
     }
 
@@ -5680,23 +5690,6 @@ class ContentEditorComponent extends HTMLElement {
     }
 
     /**
-     * 
-     * @param {ContentEditorComponent|ContentContainerElement} container 
-     * @param {'beforebegin'|'afterend'} adjacency 
-     */
-    #putToolbarFirstOrLast(container, adjacency) {
-        if (adjacency === 'afterend') {
-            container.append(this.#toolbar);
-            return;
-        }
-        
-        if (container.firstElementChild instanceof HTMLHeadingElement)
-            return;
-        
-        container.prepend(this.#toolbar);
-    }
-
-    /**
      * @param {FocusEvent} event 
      * @param {HTMLElement} target 
      * @param {ContentContainerElement} container 
@@ -5712,34 +5705,30 @@ class ContentEditorComponent extends HTMLElement {
      */
     #setToolbarPositionByMouse(event, target, container) {
         if (target !== container) {
-            this.#putToolbarAdjacentTo(target, this.#getAdjacency(container, target, event));
+            target.after(this.#toolbar);
             return;
         }
 
-        if (container.contains(this.#previousTarget)) {
-            if (this.#previousTarget === this) {
-                this.#putToolbarFirstOrLast(this, this.#getAdjacency(this, this, event));
-                return
+        for (const child of container.children) {
+            if (this.#getAdjacency(container, child, event) === 'beforebegin') {
+                this.#putToolbarAdjacentTo(child, 'beforebegin');
+                return;
             }
-
-            this.#putToolbarAdjacentTo(this.#previousTarget, this.#getAdjacency(container, this.#previousTarget, event));
-            return;
         }
 
-        this.#putToolbarFirstOrLast(container, this.#getAdjacency(container, container, event));
+        container.append(this.#toolbar);
     }
 
-    /** @param {MouseEvent|FocusEvent} event */
+    /** @param {PointerEvent|FocusEvent} event */
     #toolbarControl(event) {
         /** @type {HTMLElement} */
         let target = event.target;
-        const localName = target.localName;
 
-        if (localName === ContentEditorComponent.TOOLBAR_NAME)
+        if (target instanceof ContentToolbarElement)
             return;
 
         const date = new Date();
-        this.nextElementSibling.textContent = `${date.getSeconds()}.${date.getMilliseconds()} : ${localName}`;
+        this.nextElementSibling.textContent = `${date.getSeconds()}.${date.getMilliseconds()} : ${target.localName}`;
 
         const container = this.#findContainer(target);
 
@@ -5752,12 +5741,10 @@ class ContentEditorComponent extends HTMLElement {
             target = Array.from(container.children).find(child => child.contains(target));
         }
 
-        if (event.type.includes('mouse'))
+        if (event.type.includes('click'))
             this.#setToolbarPositionByMouse(event, target, container);
         else
             this.#setToolbarPositionByFocus(event, target, container);
-
-        this.#previousTarget = target;
     }
 }
 

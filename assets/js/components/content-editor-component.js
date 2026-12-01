@@ -21,7 +21,6 @@ export default class ContentEditorComponent extends HTMLElement {
     /** @type {HTMLHeadingElement} */ #heading;
     /** @type {ContentToolbarElement} */ #toolbar;
     /** @type {ContentDividerElement} */ #divider;
-    /** @type {HTMLElement} */ #previousTarget;
 
     constructor() { super(); }
 
@@ -51,7 +50,7 @@ export default class ContentEditorComponent extends HTMLElement {
             ?? document.createElement(ContentEditorComponent.DIVIDER_NAME);
         this.#divider.setText(this.dataset.dividerText);
 
-        this.addEventListener('mouseover', event => this.#toolbarControl(event));
+        this.addEventListener('click', event => this.#toolbarControl(event));
         this.addEventListener('focusin', event => this.#toolbarControl(event));
 
         this.addEventListener('content-add', event => {
@@ -104,6 +103,7 @@ export default class ContentEditorComponent extends HTMLElement {
             }
 
             container.setHeading();
+            this.#toolbar.updateConfiguration();
         });
 
         this.addEventListener('content-text',
@@ -130,6 +130,7 @@ export default class ContentEditorComponent extends HTMLElement {
                 else
                     source.before(contentText);
 
+                this.#toolbar.updateConfiguration();
                 contentText.focusWithin();
             }
         );
@@ -152,6 +153,7 @@ export default class ContentEditorComponent extends HTMLElement {
                 }
 
                 this.#toolbar.before(contentList);
+                this.#toolbar.updateConfiguration();
                 contentList.focusWithin();
             }
         );
@@ -187,6 +189,7 @@ export default class ContentEditorComponent extends HTMLElement {
         container.setup(anchorElement.parentElement.headingLevel ?? this.#baseHeadingLevel)
         container.append(...contents);
         anchorElement.insertAdjacentElement(where, container);
+        container.append(this.#toolbar);
         return container;
     }
 
@@ -247,23 +250,6 @@ export default class ContentEditorComponent extends HTMLElement {
     }
 
     /**
-     * 
-     * @param {ContentEditorComponent|ContentContainerElement} container 
-     * @param {'beforebegin'|'afterend'} adjacency 
-     */
-    #putToolbarFirstOrLast(container, adjacency) {
-        if (adjacency === 'afterend') {
-            container.append(this.#toolbar);
-            return;
-        }
-        
-        if (container.firstElementChild instanceof HTMLHeadingElement)
-            return;
-        
-        container.prepend(this.#toolbar);
-    }
-
-    /**
      * @param {FocusEvent} event 
      * @param {HTMLElement} target 
      * @param {ContentContainerElement} container 
@@ -279,34 +265,30 @@ export default class ContentEditorComponent extends HTMLElement {
      */
     #setToolbarPositionByMouse(event, target, container) {
         if (target !== container) {
-            this.#putToolbarAdjacentTo(target, this.#getAdjacency(container, target, event));
+            target.after(this.#toolbar);
             return;
         }
 
-        if (container.contains(this.#previousTarget)) {
-            if (this.#previousTarget === this) {
-                this.#putToolbarFirstOrLast(this, this.#getAdjacency(this, this, event));
-                return
+        for (const child of container.children) {
+            if (this.#getAdjacency(container, child, event) === 'beforebegin') {
+                this.#putToolbarAdjacentTo(child, 'beforebegin');
+                return;
             }
-
-            this.#putToolbarAdjacentTo(this.#previousTarget, this.#getAdjacency(container, this.#previousTarget, event));
-            return;
         }
 
-        this.#putToolbarFirstOrLast(container, this.#getAdjacency(container, container, event));
+        container.append(this.#toolbar);
     }
 
-    /** @param {MouseEvent|FocusEvent} event */
+    /** @param {PointerEvent|FocusEvent} event */
     #toolbarControl(event) {
         /** @type {HTMLElement} */
         let target = event.target;
-        const localName = target.localName;
 
-        if (localName === ContentEditorComponent.TOOLBAR_NAME)
+        if (target instanceof ContentToolbarElement)
             return;
 
         const date = new Date();
-        this.nextElementSibling.textContent = `${date.getSeconds()}.${date.getMilliseconds()} : ${localName}`;
+        this.nextElementSibling.textContent = `${date.getSeconds()}.${date.getMilliseconds()} : ${target.localName}`;
 
         const container = this.#findContainer(target);
 
@@ -319,12 +301,10 @@ export default class ContentEditorComponent extends HTMLElement {
             target = Array.from(container.children).find(child => child.contains(target));
         }
 
-        if (event.type.includes('mouse'))
+        if (event.type.includes('click'))
             this.#setToolbarPositionByMouse(event, target, container);
         else
             this.#setToolbarPositionByFocus(event, target, container);
-
-        this.#previousTarget = target;
     }
 }
 
