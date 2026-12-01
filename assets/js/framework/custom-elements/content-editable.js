@@ -271,10 +271,10 @@ export default class ContentEditable extends HTMLElement {
         if (editable.contentEditable === ContentEditable.INHERIT)
             return;
 
-        if (editable.textContent.trim() === '') {
+        if (!editable.textContent.trim()) {
             editable.remove();
 
-            if (!this.#content?.childNodes.length)
+            if (!this.#content?.textContent.trim())
                 this.remove();
             return;
         }
