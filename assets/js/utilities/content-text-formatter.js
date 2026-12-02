@@ -62,6 +62,19 @@ export default class ContentTextFormatter {
     }
 
     /**
+     * @param {Selection} selection  
+     * @returns {Range[]}
+     */
+    #getRanges(selection) {
+        const ranges = [];
+        
+        for (let i = 0; i < selection.rangeCount; i++)
+            ranges.push(selection.getRangeAt(i));
+
+        return ranges;
+    }
+
+    /**
      * @param {HTMLElement} parentElement 
      * @param {number} [offset=0] Character offset determining which text node is correct
      * @returns {[Text|null, number]}
@@ -192,9 +205,7 @@ export default class ContentTextFormatter {
      * @param {Selection} selection 
      */
     #toggleAtRanges(localName, selection) {
-        const ranges = selection.getComposedRanges()
-            .map((_, index) => selection.getRangeAt(index))
-            .reverse();
+        const ranges = this.#getRanges(selection).reverse();
 
         for (const range of ranges) {
             const commonAncestor = range.commonAncestorContainer;
