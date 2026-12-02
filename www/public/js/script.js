@@ -3407,6 +3407,12 @@ class ContentEditable extends HTMLElement {
         this.#toolbar = document.createElement('editable-toolbar');
         this.#shadowRoot.append(this.#toolbar);
 
+        /*
+            TODO:
+            - Separated categories for either formatting the text or modifying the block element
+            - Dropdown that lets you choose between the different content types
+            - A-links!
+        */
 
         const tagButtons = this.#tagButtons;
 
