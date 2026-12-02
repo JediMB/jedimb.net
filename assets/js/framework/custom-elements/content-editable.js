@@ -16,7 +16,10 @@ export default class ContentEditable extends HTMLElement {
     #formatter;
     #placeholderStyleSheet;
     #shadowRoot;
+
     #toolbar;
+    /** @type {Object.<string, HTMLButtonElement>} */
+    #tagButtons = {};
 
     #allowedContentTypes;
     #subContentType;
@@ -32,6 +35,8 @@ export default class ContentEditable extends HTMLElement {
     constructor(contentTypes, subContentType = null) {
         super();
         this.#handleKeyboardCommands = this.#handleKeyboardCommands.bind(this);
+        this.#handleSelectionChange = this.#handleSelectionChange.bind(this);
+
         this.#allowedContentTypes = [...contentTypes];
         this.#subContentType = subContentType || null;
 
@@ -45,14 +50,25 @@ export default class ContentEditable extends HTMLElement {
         this.#toolbar = document.createElement('editable-toolbar');
         this.#shadowRoot.append(this.#toolbar);
 
-        this.#attachNewSvgButton({title: 'Bold (Ctrl + B)', symbolId: '#svg-text-bold'})
-            .addEventListener('click', () => this.#formatter.toggleTag('b'));
-        this.#attachNewSvgButton({title: 'Italics (Ctrl + I)', symbolId: '#svg-text-italics'})
-            .addEventListener('click', () => this.#formatter.toggleTag('i'));
-        this.#attachNewSvgButton({title: 'Underline (Ctrl + U)', symbolId: '#svg-text-underline'})
-            .addEventListener('click', () => this.#formatter.toggleTag('u'));
-        this.#attachNewSvgButton({title: 'Strikethrough', symbolId: '#svg-text-strikethrough'})
-            .addEventListener('click', () => this.#formatter.toggleTag('s'));
+
+        const tagButtons = this.#tagButtons;
+
+        tagButtons['b'] = this.#attachNewSvgButton({title: 'Bold (Ctrl + B)', symbolId: '#svg-text-bold'});
+        tagButtons['b'].addEventListener('click', () => this.#formatter.toggleTag('b'));
+
+        tagButtons['i'] = this.#attachNewSvgButton({title: 'Italics (Ctrl + I)', symbolId: '#svg-text-italics'});
+        tagButtons['i'].addEventListener('click', () => this.#formatter.toggleTag('i'));
+
+        tagButtons['u'] = this.#attachNewSvgButton({title: 'Underline (Ctrl + U)', symbolId: '#svg-text-underline'})
+        tagButtons['u'].addEventListener('click', () => this.#formatter.toggleTag('u'));
+
+        tagButtons['s'] = this.#attachNewSvgButton({title: 'Strikethrough', symbolId: '#svg-text-strikethrough'})
+        tagButtons['s'].addEventListener('click', () => this.#formatter.toggleTag('s'));
+
+        tagButtons['a'] = this.#attachNewSvgButton(
+            {title: 'Add link', symbolId: '#svg-link-add'},
+            {title: 'Remove link', symbolId: '#svg-link-remove'});
+        tagButtons['a'].addEventListener('click', () => this.#formatter.toggleTag('a'));
 
         this.#attachNewSvgButton({title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'})
             .addEventListener('click', () => this.#clipboard.cut());
@@ -100,6 +116,15 @@ export default class ContentEditable extends HTMLElement {
                 justify-content: center;
                 align-items: center;
                 cursor: pointer;
+
+                &.active {
+                    background-color: var(--clr-primary);
+                }
+
+                &.active .inactive-content,
+                &:not(.active) .active-content {
+                    display: none;
+                }
             }
         `);
 
@@ -231,6 +256,7 @@ export default class ContentEditable extends HTMLElement {
         this.#clipboard.setSubContainer(subContainer);
         this.#formatter.setSubContainer(subContainer);
         
+        document.addEventListener('selectionchange', this.#handleSelectionChange);
         newEditable.addEventListener('keydown', this.#handleKeyboardCommands);
     }
 
@@ -316,6 +342,7 @@ export default class ContentEditable extends HTMLElement {
             }
         });
         editable.normalize();
+        document.removeEventListener('selectionchange', this.#handleSelectionChange);
         editable.removeEventListener('keydown', this.#handleKeyboardCommands);
     }
 
@@ -399,6 +426,14 @@ export default class ContentEditable extends HTMLElement {
                         return;
                 }
                 break;
+        }
+    }
+
+    #handleSelectionChange = () => {
+        for (const tag in this.#tagButtons) {
+            this.#tagButtons[tag].classList.toggle('active',
+                this.#formatter.checkTag(tag)
+            );
         }
     }
 
