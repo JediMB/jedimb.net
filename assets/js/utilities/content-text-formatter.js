@@ -241,36 +241,14 @@ export default class ContentTextFormatter {
     }
 
     /**
-     * Which way a range is toggled is calculated independently for each range,
-     * which is maybe a bit unintuitive, but also extremely cornercase
      * @param {string} localName 
      * @param {Selection} selection 
      */
     #toggleAtRanges(localName, selection) {
         const ranges = this.#getRanges(selection).reverse();
+        const doUnformat = this.#checkRanges(localName, ranges);
 
-        for (const range of ranges) {
-            const commonAncestor = range.commonAncestorContainer;
-            const matchingParent = this.#findMatchingParent(commonAncestor, localName);
-
-            if (commonAncestor.nodeType === Node.TEXT_NODE && !matchingParent) {
-                const newElement = document.createElement(localName);
-                range.surroundContents(newElement);
-                continue;
-            }
-
-            const isAllFormatted = !this.#findTextNodeBy(commonAncestor, textNode => {
-                return (range.isPointInRange(textNode, 0) || range.isPointInRange(textNode, textNode.textContent.length))
-                    && textNode.textContent.trim()
-                    && !this.#findMatchingParent(textNode, localName);
-            });
-
-            if (matchingParent || isAllFormatted) {
-                this.#escapeTag(range, localName, range.endContainer, range.endOffset);
-                continue;
-            }
-
-            this.#reformatRange(range, localName, 'replace');
-        }
+        for (const range of ranges)
+            this.#reformatRange(range, localName, doUnformat ? 'remove' : 'replace');
     }
 }
