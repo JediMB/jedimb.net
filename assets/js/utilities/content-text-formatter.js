@@ -17,6 +17,20 @@ export default class ContentTextFormatter {
         this.#subContainer = subContainer;
     }
 
+    /**
+     *  @param {string} tag The tag of the HTMLElement type to check for 
+     *  @returns {boolean} Whether or not the tag is applied to the current selection
+     */
+    checkTag(tag) {
+        const localName = tag.toLowerCase();
+        const selection = getSelection();
+
+        if (selection.isCollapsed)
+            return !!this.#findMatchingParent(selection.anchorNode, localName);
+        else
+            return this.#checkRanges(localName, this.#getRanges(selection));
+    }
+
     /** @param {string} tag The tag of the HTMLElement type that is to be removed or applied */
     toggleTag(tag) {
         const localName = tag.toLowerCase();
@@ -26,6 +40,34 @@ export default class ContentTextFormatter {
             this.#toggleAtPosition(localName, selection);
         else
             this.#toggleAtRanges(localName, selection);
+    }
+    
+    /**
+     * @param {string} localName 
+     * @param {Range[]} ranges 
+     * @returns {boolean} Whether all ranges are entirely enclosed with the provided tag type
+     */
+    #checkRanges(localName, ranges) {
+        for (const range of ranges) {
+            const commonAncestor = range.commonAncestorContainer;
+
+            if (commonAncestor.nodeType === Node.TEXT_NODE) {
+                if (this.#findMatchingParent(commonAncestor.parentElement, localName))
+                    continue;
+
+                return false;
+            }
+
+            if (this.#findMatchingParent(commonAncestor, localName))
+                continue;
+
+            if (this.#findTextNodeBy(range.cloneContents(),
+                textNode => textNode.textContent.trim() && !this.#findMatchingParent(textNode.parentElement, localName))
+            )
+                return false;
+        }
+
+        return true;
     }
 
     /**
@@ -100,7 +142,7 @@ export default class ContentTextFormatter {
     }
 
     /**
-     * @param {HTMLElement} parentElement 
+     * @param {HTMLElement|DocumentFragment} parentElement 
      * @param {(textNode: Text) => boolean} conditionCallback 
      * @returns {Text|null}
      */
