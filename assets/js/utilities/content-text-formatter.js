@@ -219,8 +219,7 @@ export default class ContentTextFormatter {
 
         if (parentMatch) {
             if (isInsideAWord) {
-                parentMatch.replaceWith(...parentMatch.childNodes);
-                selection.setPosition(anchorNode, anchorOffset);
+                this.#unformatWord(selection, localName);
                 return;
             }
 
@@ -250,5 +249,26 @@ export default class ContentTextFormatter {
 
         for (const range of ranges)
             this.#reformatRange(range, localName, doUnformat ? 'remove' : 'replace');
+    }
+
+    /**
+     * @param {Selection} selection 
+     * @param {string} localName 
+     */
+    #unformatWord(selection, localName) {
+        const oldOffset = selection.anchorOffset;
+        
+        selection.modify('extend', 'backward', 'word');
+        selection.collapseToStart();
+        selection.modify('extend', 'forward', 'word');
+        this.#escapeTag(selection.getRangeAt(0), localName, selection.focusNode, selection.focusOffset);
+        
+        const selectionNode = selection.anchorNode;
+
+        const [newNode, newOffset] = selectionNode.nodeType === Node.TEXT_NODE
+            ? [selectionNode, oldOffset]
+            : this.#findTextChild(selectionNode, oldOffset);
+
+        selection.setPosition(newNode, newOffset);
     }
 }
