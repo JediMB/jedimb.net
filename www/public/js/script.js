@@ -2833,6 +2833,18 @@ class ContentTextFormatter {
             return this.#checkRanges(localName, this.#getRanges(selection));
     }
 
+    /**
+     * @param {Selection} selection  
+     * @param {number} originalOffset
+     */
+    selectWord(selection) {
+        selection.modify('extend', 'backward', 'word');
+        const offset = selection.toString().length;
+        selection.collapseToStart();
+        selection.modify('extend', 'forward', 'word');
+        return offset;
+    }
+
     /** @param {string} tag The tag of the HTMLElement type that is to be removed or applied */
     toggleTag(tag) {
         const localName = tag.toLowerCase();
@@ -2967,11 +2979,7 @@ class ContentTextFormatter {
      * @param {string} localName 
      */
     #formatWord(selection, localName) {
-        selection.modify('extend', 'backward', 'word');
-        const selectionOffset = selection.toString().length;
-        selection.collapseToStart();
-        selection.modify('extend', 'forward', 'word');
-
+        const selectionOffset = this.selectWord(selection);
         const range = selection.getRangeAt(0);
         const newElement = this.#reformatRange(range, localName, 'replace');
 
@@ -3058,20 +3066,12 @@ class ContentTextFormatter {
      * @param {string} localName 
      */
     #unformatWord(selection, localName) {
-        const oldOffset = selection.anchorOffset;
-        
-        selection.modify('extend', 'backward', 'word');
+        const originalOffset = this.selectWord(selection);
+        const range = selection.getRangeAt(0)
+        this.#escapeTag(range, localName, selection.focusNode, selection.focusOffset);
         selection.collapseToStart();
-        selection.modify('extend', 'forward', 'word');
-        this.#escapeTag(selection.getRangeAt(0), localName, selection.focusNode, selection.focusOffset);
-        
-        const selectionNode = selection.anchorNode;
-
-        const [newNode, newOffset] = selectionNode.nodeType === Node.TEXT_NODE
-            ? [selectionNode, oldOffset]
-            : this.#findTextChild(selectionNode, oldOffset);
-
-        selection.setPosition(newNode, newOffset);
+        for (let i = 0; i < originalOffset; i++)
+            selection.modify('move', 'forward', 'character');
     }
 }
 
