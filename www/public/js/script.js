@@ -3055,10 +3055,25 @@ class ContentTextFormatter {
      */
     #toggleAtRanges(localName, selection) {
         const ranges = this.#getRanges(selection).reverse();
-        const doUnformat = this.#checkRanges(localName, ranges);
+        const doFormat = !this.#checkRanges(localName, ranges);
 
-        for (const range of ranges)
-            this.#reformatRange(range, localName, doUnformat ? 'remove' : 'replace');
+        if (doFormat) {
+            for (const range of ranges)
+                this.#reformatRange(range, localName, 'replace');
+            return;
+        }
+
+        for (const range of ranges) {
+            const ancestor = (range.commonAncestorContainer instanceof HTMLElement)
+                ? range.commonAncestorContainer
+                : range.commonAncestorContainer.parentElement;
+
+            if (ancestor.querySelector(localName))
+                this.#reformatRange(range, localName, 'remove');
+            
+            if (this.#findMatchingParent(ancestor, localName))
+                this.#escapeTag(range, localName, range.endContainer, range.endOffset);
+        }
     }
 
     /**
