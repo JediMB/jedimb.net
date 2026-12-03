@@ -77,6 +77,11 @@ textarea,
     }
 }
 
+input[type="radio"],
+input[type="checkbox"] {
+    margin-inline-end: 0.5em;
+}
+
 input-container:not(:has(input, textarea)) {
     display: none;
 }
