@@ -2814,11 +2814,6 @@ class ContentTextFormatter {
         this.#container = shadowRootElement;
     }
 
-    /** @param {HTMLElement} subContainer  */
-    setSubContainer(subContainer) {
-        this.#subContainer = subContainer;
-    }
-
     /**
      *  @param {string} tag The tag of the HTMLElement type to check for 
      *  @returns {boolean} Whether or not the tag is applied to the current selection
@@ -2834,15 +2829,37 @@ class ContentTextFormatter {
     }
 
     /**
+     * @param {Selection} selection 
+     * @return {boolean}
+     */
+    isInsideAWord({ anchorNode, anchorOffset }) {
+        const textContent = anchorNode.textContent;
+
+        return anchorNode.nodeType === Node.TEXT_NODE
+            && anchorOffset !== 0
+            && anchorOffset !== textContent.length
+            && textContent[anchorOffset] !== ' '
+            && textContent[anchorOffset-1] !== ' ';
+    }
+
+    /**
      * @param {Selection} selection  
      * @param {number} originalOffset
      */
     selectWord(selection) {
+        if (!selection.isCollapsed)
+            return console.error('Trying to select a word with a non-collapsed selection');
+
         selection.modify('extend', 'backward', 'word');
         const offset = selection.toString().length;
         selection.collapseToStart();
         selection.modify('extend', 'forward', 'word');
         return offset;
+    }
+
+    /** @param {HTMLElement} subContainer  */
+    setSubContainer(subContainer) {
+        this.#subContainer = subContainer;
     }
 
     /** @param {string} tag The tag of the HTMLElement type that is to be removed or applied */
@@ -3019,13 +3036,7 @@ class ContentTextFormatter {
     #toggleAtPosition(localName, selection) {
         const { anchorNode, anchorOffset } = selection;
         const parentMatch = this.#findMatchingParent(anchorNode, localName);
-
-        const textContent = anchorNode.textContent;
-        const isInsideAWord = anchorNode.nodeType === Node.TEXT_NODE
-            && anchorOffset !== 0
-            && anchorOffset !== textContent.length
-            && textContent[anchorOffset] !== ' '
-            && textContent[anchorOffset-1] !== ' ';
+        const isInsideAWord = this.isInsideAWord(selection);
 
         if (parentMatch) {
             if (isInsideAWord) {
