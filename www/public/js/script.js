@@ -4255,9 +4255,11 @@ class ContentEditable extends HTMLElement {
 
     /**
      * @param {string} symbolId 
+     * @param {string} [width='2em'] 
+     * @param {string} [height='2em'] 
      * @returns {SVGSVGElement|null}
      */
-    #symbolToSvg(symbolId) {
+    #symbolToSvg(symbolId, width = '2em', height = '2em') {
         /** @type {SVGSymbolElement} */
         const symbol = document.querySelector(
             symbolId[0] === '#' ? symbolId : `#${symbolId}`
@@ -4267,8 +4269,9 @@ class ContentEditable extends HTMLElement {
             return null;
 
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '2em');
-        svg.setAttribute('height', '2em');
+        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        svg.setAttribute('width', width);
+        svg.setAttribute('height', height);
 
         for (const {localName, value} of symbol.attributes)
             localName !== 'id' && svg.setAttribute(localName, value);
