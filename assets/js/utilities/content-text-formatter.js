@@ -283,9 +283,8 @@ export default class ContentTextFormatter {
             for (const range of ranges) {
                 const element = this.#reformatRange(range, localName, 'replace');
                 
-                for (const attribute in attributes) {
+                for (const attribute in attributes)
                     element.setAttribute(attribute, attributes[attribute]);
-                }
             }
             return;
         }
