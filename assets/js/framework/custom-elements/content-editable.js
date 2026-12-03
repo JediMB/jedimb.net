@@ -53,6 +53,12 @@ export default class ContentEditable extends HTMLElement {
         this.#shadowRoot.append(this.#toolbar);
         this.#setupToolbar();
 
+        const cssSVG = this.#symbolToSvg('#svg-link', '1em', '1em').outerHTML
+            .replaceAll(/\s{2,}/g, '')
+            .replaceAll('\n', '')
+            .replaceAll('<', '%3C')
+            .replaceAll('>', '%3E');
+
         this._addCSS(`
             :focus-visible,
             :-moz-focusring {
@@ -62,6 +68,25 @@ export default class ContentEditable extends HTMLElement {
 
             :host {
                 cursor: default;
+            }
+
+            a[data-href] {
+                color: var(--clr-link);
+                cursor: pointer;
+
+                &:visited {
+                    color: var(--clr-link-visited);
+                }
+
+                &:hover,
+                &:focus-visible {
+                    color: var(--clr-link-hover);
+                    text-decoration: underline;
+
+                    &::before {
+                        content: url('data:image/svg+xml,${cssSVG}');
+                    }
+                }
             }
 
             ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`} {
@@ -165,6 +190,11 @@ export default class ContentEditable extends HTMLElement {
         content.tabIndex = 0;
 
         content.addEventListener('click', event => {
+            if (event.target instanceof HTMLAnchorElement && event.target.dataset.href) {
+                if (ModifierKeys.inEvent(event, ModifierKeys.CTRL))
+                    window.open(event.target.dataset.href, '_blank');
+            }
+
             if (!this.#subContentType)
                 return this.#activate();
             
@@ -560,7 +590,7 @@ export default class ContentEditable extends HTMLElement {
             const ranges = this.#formatter.getRanges(selection);
 
             this.#blurDisabled = true;
-
+            // TODO: Replace 'a[href]' elements with 'content-link' custom elements, that set themselves up with appropriate event listeners
             modalPopupComponent.create({
                 title: 'Add link',
                 inputs: [
@@ -574,9 +604,12 @@ export default class ContentEditable extends HTMLElement {
                             selection.addRange(range);
 
                         this.#formatter.formatSelection(selection, 'a', {
-                            href: inputData.get('url').toString(),
-                            title: inputData.get('title').toString(),
-                            'aria-label': inputData.get('title').toString()
+                            'data-href': inputData.get('url').toString(),
+                            'data-title': inputData.get('title').toString(),
+                            'data-aria-label': inputData.get('title').toString(),
+                            'tabindex': '0',
+                            title: 'Hold ctrl and click to open link',
+                            'aria-label': 'Hold ctrl and click or press enter to open link'
                         });
                         this.#blurDisabled = false;
                     } },

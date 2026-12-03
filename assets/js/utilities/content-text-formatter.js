@@ -285,6 +285,15 @@ export default class ContentTextFormatter {
                 
                 for (const attribute in attributes)
                     element.setAttribute(attribute, attributes[attribute]);
+
+                if (element instanceof HTMLAnchorElement && element.dataset.href)
+                    element.addEventListener('keydown', event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        
+                        if (event.key === 'Enter' && ModifierKeys.inEvent(event, ModifierKeys.CTRL))
+                            window.open(element.dataset.href, '_blank');
+                    });
             }
             return;
         }
