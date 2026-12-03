@@ -17,7 +17,7 @@ export default class ModifierKeys {
     }
 
     /**
-     * @param {KeyboardEvent} event 
+     * @param {KeyboardEvent|PointerEvent} event 
      * @param {number} modifiers 
      * @returns {boolean}
      */
