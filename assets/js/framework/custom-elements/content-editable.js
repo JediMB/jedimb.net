@@ -3,6 +3,7 @@ import ContentTextFormatter from "/js/utilities/content-text-formatter.js";
 import ContentToolbarElement from "/js/custom-elements/content-editor/content-toolbar-element.js";
 import ModifierKeys from "/js/utilities/modifier-keys.utility.js";
 import { firstCharToUpperCase } from "/js/utilities/string.utility.js";
+import { modalPopupComponent } from "/js/components/modal-popup-component.js";
 
 export default class ContentEditable extends HTMLElement {
     static INHERIT = Object.freeze('inherit');
@@ -21,6 +22,7 @@ export default class ContentEditable extends HTMLElement {
     /** @type {Object.<string, HTMLButtonElement>} */
     #tagButtons = {};
 
+    #blurDisabled = false;
     #allowedContentTypes;
     #subContentType;
     /** @type {string[]} */ #validInlineTags = [];
@@ -49,39 +51,7 @@ export default class ContentEditable extends HTMLElement {
 
         this.#toolbar = document.createElement('editable-toolbar');
         this.#shadowRoot.append(this.#toolbar);
-
-        /*
-            TODO:
-            - Separated categories for either formatting the text or modifying the block element
-            - Dropdown that lets you choose between the different content types
-            - A-links!
-        */
-
-        const tagButtons = this.#tagButtons;
-
-        tagButtons['b'] = this.#attachNewSvgButton({title: 'Bold (Ctrl + B)', symbolId: '#svg-text-bold'});
-        tagButtons['b'].addEventListener('click', () => this.#formatter.toggleTag('b'));
-
-        tagButtons['i'] = this.#attachNewSvgButton({title: 'Italics (Ctrl + I)', symbolId: '#svg-text-italics'});
-        tagButtons['i'].addEventListener('click', () => this.#formatter.toggleTag('i'));
-
-        tagButtons['u'] = this.#attachNewSvgButton({title: 'Underline (Ctrl + U)', symbolId: '#svg-text-underline'})
-        tagButtons['u'].addEventListener('click', () => this.#formatter.toggleTag('u'));
-
-        tagButtons['s'] = this.#attachNewSvgButton({title: 'Strikethrough', symbolId: '#svg-text-strikethrough'})
-        tagButtons['s'].addEventListener('click', () => this.#formatter.toggleTag('s'));
-
-        tagButtons['a'] = this.#attachNewSvgButton(
-            {title: 'Add link', symbolId: '#svg-link-add'},
-            {title: 'Remove link', symbolId: '#svg-link-remove'});
-        tagButtons['a'].addEventListener('click', () => this.#formatter.toggleTag('a'));
-
-        this.#attachNewSvgButton({title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'})
-            .addEventListener('click', () => this.#clipboard.cut());
-        this.#attachNewSvgButton({title: 'Copy (Ctrl + C)', symbolId: '#svg-content-copy'})
-            .addEventListener('click', () => this.#clipboard.copy());
-        this.#attachNewSvgButton({title: 'Paste (Ctrl + V)\nShift click: paste unformatted (Ctrl + Shift + V)', symbolId: '#svg-content-paste'})
-            .addEventListener('click', () => this.#clipboard.paste());
+        this.#setupToolbar();
 
         this._addCSS(`
             :focus-visible,
@@ -218,6 +188,9 @@ export default class ContentEditable extends HTMLElement {
 
         this.addEventListener('blur', event => {
             event.stopPropagation();
+            if (this.#blurDisabled)
+                return;
+
             this.#deactivate();
         });
 
@@ -537,6 +510,91 @@ export default class ContentEditable extends HTMLElement {
      * @param {string} element.localName  */
     #isNonVoidElement({localName}) {
         return document.createElement(localName).outerHTML.includes('</');
+    }
+
+    #setupToolbar() {
+        /*
+            TODO:
+            - Separated categories for either formatting the text or modifying the block element
+            - Dropdown that lets you choose between the different content types
+            - A-links!
+        */
+
+        const tagButtons = this.#tagButtons;
+
+        tagButtons['b'] = this.#attachNewSvgButton({title: 'Bold (Ctrl + B)', symbolId: '#svg-text-bold'});
+        tagButtons['b'].addEventListener('click', () => this.#formatter.toggleTag('b'));
+
+        tagButtons['i'] = this.#attachNewSvgButton({title: 'Italics (Ctrl + I)', symbolId: '#svg-text-italics'});
+        tagButtons['i'].addEventListener('click', () => this.#formatter.toggleTag('i'));
+
+        tagButtons['u'] = this.#attachNewSvgButton({title: 'Underline (Ctrl + U)', symbolId: '#svg-text-underline'})
+        tagButtons['u'].addEventListener('click', () => this.#formatter.toggleTag('u'));
+
+        tagButtons['s'] = this.#attachNewSvgButton({title: 'Strikethrough', symbolId: '#svg-text-strikethrough'})
+        tagButtons['s'].addEventListener('click', () => this.#formatter.toggleTag('s'));
+
+        tagButtons['a'] = this.#attachNewSvgButton(
+            {title: 'Add link', symbolId: '#svg-link-add'},
+            {title: 'Remove link', symbolId: '#svg-link-remove'});
+        tagButtons['a'].addEventListener('click', () => {
+            if (!this.#editable.textContent.trim())
+                return;
+
+            if (tagButtons['a'].classList.contains('active')) {
+                this.#formatter.toggleTag('a');
+                return;
+            }
+
+            const selection = getSelection();
+            let savedRange = null;
+
+            if (selection.isCollapsed && this.#formatter.isInsideAWord(selection)) {
+                savedRange = selection.getRangeAt(0);
+                this.#formatter.selectWord(selection);
+            }
+
+            if (!selection.toString().trim())
+                return;
+
+            const ranges = this.#formatter.getRanges(selection);
+
+            this.#blurDisabled = true;
+
+            modalPopupComponent.create({
+                title: 'Add link',
+                inputs: [
+                    { type: 'text', labelText: 'Link:', name: 'url' },
+                    { type: 'text', labelText: 'Title:', name: 'title' }
+                ],
+                buttons: [
+                    { type: 'primary', text: 'Add', callbackFn: (inputData) => {
+                        selection.removeAllRanges();
+                        for (const range of ranges)
+                            selection.addRange(range);
+
+                        this.#formatter.formatSelection(selection, 'a', {
+                            href: inputData.get('url').toString(),
+                            title: inputData.get('title').toString(),
+                            'aria-label': inputData.get('title').toString()
+                        });
+                        this.#blurDisabled = false;
+                    } },
+                    { type: 'default', text: 'Cancel', noValidation: true, callbackFn: (_) => {
+                        selection.removeAllRanges();
+                        selection.addRange(savedRange);
+                        this.#blurDisabled = false;
+                    } }
+                ]
+            });
+        });
+
+        this.#attachNewSvgButton({title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'})
+            .addEventListener('click', () => this.#clipboard.cut());
+        this.#attachNewSvgButton({title: 'Copy (Ctrl + C)', symbolId: '#svg-content-copy'})
+            .addEventListener('click', () => this.#clipboard.copy());
+        this.#attachNewSvgButton({title: 'Paste (Ctrl + V)\nShift click: paste unformatted (Ctrl + Shift + V)', symbolId: '#svg-content-paste'})
+            .addEventListener('click', () => this.#clipboard.paste());
     }
 
     /**
