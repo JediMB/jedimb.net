@@ -24,21 +24,21 @@ export default class ModalPopupComponent extends HTMLElement {
     }
 
     /**
-     * 
-     * @param {string} prompt 
-     * @param {string} closeButtonText
-     * @param {string} [title=null] 
-     * @param  {...{ text: string, type: 'default'|'primary'|'warn', callbackFn: () => void}} additionalButtons 
+     * @param {object} param0
+     * @param {string|null} param0.title
+     * @param {string|null} param0.prompt
+     * @param {{type: 'text', label: string}[]} param0.inputs
+     * @param {{text: string, type: 'default'|'primary'|'warn', callbackFn?: () => void}[]} param0.buttons
      */
-    create(prompt, closeButtonText, title = null, ...additionalButtons) {
+    create({title, prompt, inputs = [], buttons = []}) {
         if (!this.#template) {
             // TODO: Implement proper notification
             console.error('No modal popup template found');
             return;
         }
 
-        if (!prompt) prompt = 'No prompt provided';
-        if (!closeButtonText) closeButtonText = 'Cancel';
+        inputs ||= [];
+        buttons ||= [{}];
 
         /** @type {DocumentFragment} */
         const clone = this.#template.content.cloneNode(true);
@@ -51,17 +51,14 @@ export default class ModalPopupComponent extends HTMLElement {
         const body = dialog.querySelector('modal-body');
         const buttonList = dialog.querySelector('menu');
 
-        if (title)
-            heading.textContent = title;
-        else
+        heading.textContent = title?.trim();
+        if (!heading.textContent)
             heading.remove();
 
-        body.textContent = prompt;
+        body.textContent = prompt?.trim();
 
-        buttonList.append(this.#createButtonItem(closeButtonText, () => {}));
-
-        for (const button of additionalButtons) {
-            buttonList.prepend(
+        for (const button of buttons) {
+            buttonList.append(
                 this.#createButtonItem(
                     button.text,
                     button.callbackFn,
@@ -81,24 +78,25 @@ export default class ModalPopupComponent extends HTMLElement {
     /**
      * 
      * @param {string} text 
-     * @param {() => void} callbackFn 
-     * @param {'default'|'primary'|'warn'} [type='default']
+     * @param {() => void} [callbackFn] 
+     * @param {'default'|'primary'|'warn'} type 
      * @returns {HTMLLIElement}
      */
-    #createButtonItem(text, callbackFn, type = 'default') {
+    #createButtonItem(text, callbackFn, type) {
         const listItem = document.createElement('li');
         const button = document.createElement('button');
         listItem.append(button);
 
         button.type = 'button';
 
-        if (typeof callbackFn !== 'function') {
+        if (callbackFn && typeof callbackFn !== 'function') {
             button.textContent = '[Error]';
             button.classList.add('btn-warn');
             return listItem;
         }
 
-        button.textContent = text;
+        button.textContent = text?.trim();
+        button.textContent ||= 'Cancel';
         
         switch (type) {
             case 'warn':

@@ -69,27 +69,30 @@ export default class ContentEditorComponent extends HTMLElement {
                 return;
             }
             
-            modalPopupComponent.create(
-                this.dataset.removeContainerPrompt,
-                this.dataset.removeContainerNo,
-                null,
-                {
-                    text: this.dataset.removeContainerYes,
-                    type: 'warn',
-                    callbackFn: () => {
-                        container.parentElement.append(this.#toolbar);
-                        container.remove();
+            modalPopupComponent.create({
+                prompt: this.dataset.removeContainerPrompt,
+                buttons: [
+                    {
+                        text: this.dataset.removeContainerKeepContents,
+                        type: 'primary',
+                        callbackFn: () => {
+                            container.parentElement.append(this.#toolbar);
+                            container.replaceWith(...container.children);
+                        }
+                    },
+                    {
+                        text: this.dataset.removeContainerYes,
+                        type: 'warn',
+                        callbackFn: () => {
+                            container.parentElement.append(this.#toolbar);
+                            container.remove();
+                        }
+                    },
+                    {
+                        text: this.dataset.removeContainerNo
                     }
-                },
-                {
-                    text: this.dataset.removeContainerKeepContents,
-                    type: 'primary',
-                    callbackFn: () => {
-                        container.parentElement.append(this.#toolbar);
-                        container.replaceWith(...container.children);
-                    }
-                }
-            )
+                ]
+            })
         });
 
         this.addEventListener('content-heading', event => {
