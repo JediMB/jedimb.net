@@ -163,14 +163,17 @@ export default class ContentEditable extends HTMLElement {
      */
     setPlaceholderText(regular, focused) {
         this.#placeholderStyleSheet.replaceSync(`
-            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`}:empty {
-                &::after {
-                    content: '${regular}';
-                    opacity: 0.5;
-                    pointer-events: none;
-                }
-                &:focus::after {
-                    content: '${focused}';
+            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`} {
+                &:empty,
+                &:has(> :only-child:empty) {
+                    &::after {
+                        content: '${regular}';
+                        opacity: 0.5;
+                        pointer-events: none;
+                    }
+                    &:focus::after {
+                        content: '${focused}';
+                    }
                 }
             }
         `);
