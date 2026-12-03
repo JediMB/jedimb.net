@@ -2,6 +2,7 @@ export default class ModalPopupComponent extends HTMLElement {
     /** @type {HTMLTemplateElement} */ #template;
     /** @type {HTMLButtonElement[]} */ #focusTargets = [];
     /** @type {HTMLElement} */ #currentModal = null;
+    /** @type {HTMLFormElement} */ #currentForm = null;
 
     constructor() {
         super();
@@ -18,6 +19,7 @@ export default class ModalPopupComponent extends HTMLElement {
         this.#currentModal.querySelector('dialog')?.close();
         this.#currentModal.remove();
         this.#currentModal = null;
+        this.#currentForm = null;
         this.#focusTargets = [];
         document.removeEventListener('keydown', this.#keydownCapture);
         document.documentElement.classList.remove('disable-scrolling');
@@ -27,18 +29,15 @@ export default class ModalPopupComponent extends HTMLElement {
      * @param {object} param0
      * @param {string|null} param0.title
      * @param {string|null} param0.prompt
-     * @param {{type: 'text', label: string}[]} param0.inputs
-     * @param {{text: string, type: 'default'|'primary'|'warn', callbackFn?: () => void}[]} param0.buttons
+     * @param {PopupInput[]} param0.inputs
+     * @param {PopupButton[]} param0.buttons
      */
-    create({title, prompt, inputs = [], buttons = []}) {
+    create({title, prompt, inputs = [], buttons = [{}]}) {
         if (!this.#template) {
             // TODO: Implement proper notification
             console.error('No modal popup template found');
             return;
         }
-
-        inputs ||= [];
-        buttons ||= [{}];
 
         /** @type {DocumentFragment} */
         const clone = this.#template.content.cloneNode(true);
@@ -49,25 +48,32 @@ export default class ModalPopupComponent extends HTMLElement {
 
         const heading = dialog.querySelector('h1');
         const body = dialog.querySelector('modal-body');
+        const form = body.querySelector('form');
         const buttonList = dialog.querySelector('menu');
 
         heading.textContent = title?.trim();
         if (!heading.textContent)
             heading.remove();
 
-        body.textContent = prompt?.trim();
-
-        for (const button of buttons) {
-            buttonList.append(
-                this.#createButtonItem(
-                    button.text,
-                    button.callbackFn,
-                    button.type
-                )
-            );
+        const bodyText = prompt?.trim();
+        if (bodyText) {
+            const div = document.createElement('div');
+            div.textContent = bodyText;
+            body.append(div);
         }
 
-        this.#focusTargets = [ dialog, ...buttonList.querySelectorAll('button') ];
+        if (!inputs?.length)
+            form.remove();
+        else
+            this.#currentForm = form;
+
+        for (const [index, input] of inputs.entries())
+            form.append(this.#createInputItem(input, index));
+
+        for (const button of buttons)
+            buttonList.append(this.#createButtonItem(button));
+
+        this.#focusTargets = [ dialog, ...form.querySelectorAll('input'), ...buttonList.querySelectorAll('button') ];
 
         document.documentElement.classList.add('disable-scrolling');
         document.addEventListener('keydown', this.#keydownCapture);
@@ -76,13 +82,10 @@ export default class ModalPopupComponent extends HTMLElement {
     }
 
     /**
-     * 
-     * @param {string} text 
-     * @param {() => void} [callbackFn] 
-     * @param {'default'|'primary'|'warn'} type 
+     * @param {PopupButton} param0
      * @returns {HTMLLIElement}
      */
-    #createButtonItem(text, callbackFn, type) {
+    #createButtonItem({text, type, noValidation, callbackFn}) {
         const listItem = document.createElement('li');
         const button = document.createElement('button');
         listItem.append(button);
@@ -114,11 +117,63 @@ export default class ModalPopupComponent extends HTMLElement {
         }
 
         button.addEventListener('click', () => {
+            if (!noValidation && this.#currentForm && !this.#currentForm.checkValidity()) {
+                return;
+            }
+
+            if (this.#currentForm)
+                callbackFn?.call(this, new FormData(this.#currentForm));
+            else
+                callbackFn?.call(this);
+
             this.close();
-            callbackFn?.call(this);
         });
 
         return listItem;
+    }
+
+    /**
+     * @param {PopupInput} param0
+     * @param {number} index 
+     * @returns {HTMLDivElement}
+     */
+    #createInputItem({type, name, labelText, value, checked, optional}, index) {
+        const div = document.createElement('div');
+
+        if (!type || !name || !labelText) {
+            console.error('Missing values in createInputItem argument');
+            div.textContent = 'Error';
+            return div;
+        }
+
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        const text = document.createTextNode(labelText.trim());
+
+        input.type = type;
+        input.name = name;
+        input.required = !optional;
+        input.id = `modal-popup-input-${index}`;
+        label.htmlFor = input.id;
+        
+        if (value)
+            input.value = value.trim();
+
+        switch (type) {
+            case 'checkbox':
+            case 'radio':
+                input.checked = !!checked;
+                label.append(input, text);
+                break;
+
+            default:
+                input.placeholder = input.required ? 'Required' : 'Optional';
+                label.append(text, input);
+                break;
+        }
+
+        div.append(label);
+        return div;
     }
 
     /**
@@ -175,3 +230,23 @@ customElements.define('modal-popup-component', ModalPopupComponent);
 
 /** @type {ModalPopupComponent} */
 export const modalPopupComponent = document.querySelector('modal-popup-component');
+
+/**
+ * @typedef PopupInput
+ * @type {object}
+ * @property {'text'|'radio'|'checkbox'} type
+ * @property {string} name
+ * @property {string} labelText
+ * @property {string} [value]
+ * @property {boolean} [checked]
+ * @property {boolean} [optional]
+ */
+
+/**
+ * @typedef PopupButton
+ * @type {object}
+ * @property {string} [text]
+ * @property {'default'|'primary'|'warn'} [type]
+ * @property {boolean} [noValidation]
+ * @property {(inputData?: FormData) => void} [callbackFn]
+ */

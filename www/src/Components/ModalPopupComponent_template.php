@@ -44,6 +44,7 @@ use App\Components\ModalPopupComponent;
             gap: var(--size-ms);
             font-size: var(--size-m);
             max-height: 35svh;
+            padding: var(--size-s);
             overflow-y: scroll;
 
             & > :first-child {
@@ -52,6 +53,17 @@ use App\Components\ModalPopupComponent;
 
             & > :last-child {
                 margin-block-end: 0;
+            }
+        }
+
+        .<?= $baseClass ?>__form {
+            display: block flex;
+            flex-direction: column;
+            gap: var(--size-ms);
+
+            & input {
+                margin-block: var(--size-xs);
+                width: 100%
             }
         }
 
@@ -68,7 +80,9 @@ use App\Components\ModalPopupComponent;
         <modal-popup class="<?= "{$baseClass}__background" ?>">
             <dialog class="<?= "{$baseClass}__box" ?>" open>
                 <h1 class="<?= "{$baseClass}__heading" ?>"></h1>
-                <modal-body class="<?= "{$baseClass}__body" ?>"></modal-body>
+                <modal-body class="<?= "{$baseClass}__body" ?>">
+                    <form class="<?= "{$baseClass}__form" ?>"></form>
+                </modal-body>
                 <menu class="<?= "{$baseClass}__buttons" ?>"></menu>
             </dialog>
         </modal-popup>
