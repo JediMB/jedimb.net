@@ -2825,7 +2825,30 @@ class ContentTextFormatter {
         if (selection.isCollapsed)
             return !!this.#findMatchingParent(selection.anchorNode, localName);
         else
-            return this.#checkRanges(localName, this.#getRanges(selection));
+            return this.#checkRanges(localName, this.getRanges(selection));
+    }
+
+    /**
+     * 
+     * @param {Selection} selection 
+     * @param {string} tag 
+     * @param {Object.<string, string>} attributes 
+     */
+    formatSelection(selection, tag, attributes = {}) {
+        this.#toggleAllRanges(selection, tag.toLowerCase(), attributes, true);
+    }
+
+    /**
+     * @param {Selection} selection  
+     * @returns {Range[]}
+     */
+    getRanges(selection) {
+        const ranges = [];
+        
+        for (let i = 0; i < selection.rangeCount; i++)
+            ranges.push(selection.getRangeAt(i));
+
+        return ranges;
     }
 
     /**
@@ -2868,9 +2891,9 @@ class ContentTextFormatter {
         const selection = getSelection();
         
         if (selection.isCollapsed)
-            this.#toggleAtPosition(localName, selection);
+            this.#toggleAtPosition(selection, localName);
         else
-            this.#toggleAtRanges(localName, selection);
+            this.#toggleAllRanges(selection, localName);
     }
     
     /**
@@ -2932,19 +2955,6 @@ class ContentTextFormatter {
         }
 
         return element;
-    }
-
-    /**
-     * @param {Selection} selection  
-     * @returns {Range[]}
-     */
-    #getRanges(selection) {
-        const ranges = [];
-        
-        for (let i = 0; i < selection.rangeCount; i++)
-            ranges.push(selection.getRangeAt(i));
-
-        return ranges;
     }
 
     /**
@@ -3030,10 +3040,10 @@ class ContentTextFormatter {
     }
 
     /**
-     * @param {string} localName 
      * @param {Selection} selection 
+     * @param {string} localName 
      */
-    #toggleAtPosition(localName, selection) {
+    #toggleAtPosition(selection, localName) {
         const { anchorNode, anchorOffset } = selection;
         const parentMatch = this.#findMatchingParent(anchorNode, localName);
         const isInsideAWord = this.isInsideAWord(selection);
@@ -3061,16 +3071,24 @@ class ContentTextFormatter {
     }
 
     /**
-     * @param {string} localName 
      * @param {Selection} selection 
+     * @param {string} localName 
+     * @param {Object.<string, string>} attributes 
+     * @param {boolean} [force] 
+     * @returns 
      */
-    #toggleAtRanges(localName, selection) {
-        const ranges = this.#getRanges(selection).reverse();
-        const doFormat = !this.#checkRanges(localName, ranges);
+    #toggleAllRanges(selection, localName, attributes = {}, force) {
+        const ranges = this.getRanges(selection).reverse();
+        const doFormat = force ?? !this.#checkRanges(localName, ranges);
 
         if (doFormat) {
-            for (const range of ranges)
-                this.#reformatRange(range, localName, 'replace');
+            for (const range of ranges) {
+                const element = this.#reformatRange(range, localName, 'replace');
+                
+                for (const attribute in attributes) {
+                    element.setAttribute(attribute, attributes[attribute]);
+                }
+            }
             return;
         }
 
