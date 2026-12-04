@@ -3136,6 +3136,41 @@ class ContentTextFormatter {
 
 
 
+
+/* IMPORT: /js/utilities/svg.utility.js */
+
+class SVG {
+    /**
+     * 
+     * @param {string} symbolId 
+     * @param {string} [width='2em'] 
+     * @param {string} [height='2em'] 
+     * @returns {SVGSVGElement|null}
+     */
+    static fromSymbol(symbolId, width = '2em', height = '2em') {
+        /** @type {SVGSymbolElement} */
+        const symbol = document.querySelector(
+            symbolId[0] === '#' ? symbolId : `#${symbolId}`
+        );
+
+        if (!(symbol instanceof SVGSymbolElement))
+            return null;
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+
+        for (const {localName, value} of symbol.attributes)
+            localName !== 'id' && svg.setAttribute(localName, value);
+
+        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        width && svg.setAttribute('width', width);
+        height && svg.setAttribute('height', height);
+
+        svg.innerHTML = symbol.innerHTML;
+
+        return svg;
+    }
+}
+
 class ContentToolbarElement extends HTMLElement {
     /** @type {ShadowRoot} */ #shadowRoot;
     /** @type {HTMLButtonElement} */ #btnContainer;
@@ -3280,11 +3315,11 @@ class ContentToolbarElement extends HTMLElement {
         button.title = defaultState.title;
         button.ariaLabel = defaultState.title;
 
-        const defaultSvg = this.#symbolToSvg(defaultState.symbolId)
+        const defaultSvg = SVG.fromSymbol(defaultState.symbolId);
         const svgs = [ defaultSvg ];
 
         if (activeState?.title && activeState?.symbolId) {
-            const activeSvg = this.#symbolToSvg(activeState.symbolId);
+            const activeSvg = SVG.fromSymbol(activeState.symbolId);
 
             if (activeSvg) {
                 svgs.push(activeSvg);
@@ -3299,31 +3334,6 @@ class ContentToolbarElement extends HTMLElement {
         button.append(...svgs);
         this.#shadowRoot.append(button);
         return button;
-    }
-
-    /**
-     * @param {string} symbolId 
-     * @returns {SVGSVGElement|null}
-     */
-    #symbolToSvg(symbolId) {
-        /** @type {SVGSymbolElement} */
-        const symbol = document.querySelector(
-            symbolId[0] === '#' ? symbolId : `#${symbolId}`
-        );
-
-        if (symbol.localName !== 'symbol')
-            return null;
-
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '2em');
-        svg.setAttribute('height', '2em');
-
-        for (const {localName, value} of symbol.attributes)
-            localName !== 'id' && svg.setAttribute(localName, value);
-
-        svg.innerHTML = symbol.innerHTML;
-
-        return svg;
     }
 
     /** @param {boolean} active  */
@@ -3669,6 +3679,11 @@ const modalPopupComponent = document.querySelector('modal-popup-component');
  * @property {(inputData?: FormData) => void} [callbackFn]
  */
 
+
+/* IMPORT: /js/utilities/svg.utility.js */
+
+
+
 class ContentEditable extends HTMLElement {
     static INHERIT = Object.freeze('inherit');
     static TRUE = Object.freeze('true');
@@ -3717,7 +3732,7 @@ class ContentEditable extends HTMLElement {
         this.#shadowRoot.append(this.#toolbar);
         this.#setupToolbar();
 
-        const cssSVG = this.#symbolToSvg('#svg-link', '1em', '1em').outerHTML
+        const cssSVG = SVG.fromSymbol('#svg-link', '1em', '1em').outerHTML
             .replaceAll(/\s{2,}/g, '')
             .replaceAll('\n', '')
             .replaceAll('<', '%3C')
@@ -3947,11 +3962,11 @@ class ContentEditable extends HTMLElement {
         button.title = defaultState.title;
         button.ariaLabel = defaultState.title;
 
-        const defaultSvg = this.#symbolToSvg(defaultState.symbolId)
+        const defaultSvg = SVG.fromSymbol(defaultState.symbolId)
         const svgs = [ defaultSvg ];
 
         if (activeState?.title && activeState?.symbolId) {
-            const activeSvg = this.#symbolToSvg(activeState.symbolId);
+            const activeSvg = SVG.fromSymbol(activeState.symbolId);
 
             if (activeSvg) {
                 svgs.push(activeSvg);
@@ -4292,34 +4307,6 @@ class ContentEditable extends HTMLElement {
             .addEventListener('click', () => this.#clipboard.copy());
         this.#attachNewSvgButton({title: 'Paste (Ctrl + V)\nShift click: paste unformatted (Ctrl + Shift + V)', symbolId: '#svg-content-paste'})
             .addEventListener('click', () => this.#clipboard.paste());
-    }
-
-    /**
-     * @param {string} symbolId 
-     * @param {string} [width='2em'] 
-     * @param {string} [height='2em'] 
-     * @returns {SVGSVGElement|null}
-     */
-    #symbolToSvg(symbolId, width = '2em', height = '2em') {
-        /** @type {SVGSymbolElement} */
-        const symbol = document.querySelector(
-            symbolId[0] === '#' ? symbolId : `#${symbolId}`
-        );
-
-        if (symbol?.localName !== 'symbol')
-            return null;
-
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        svg.setAttribute('width', width);
-        svg.setAttribute('height', height);
-
-        for (const {localName, value} of symbol.attributes)
-            localName !== 'id' && svg.setAttribute(localName, value);
-
-        svg.innerHTML = symbol.innerHTML;
-
-        return svg;
     }
 }
 

@@ -4,6 +4,7 @@ import ContentToolbarElement from "/js/custom-elements/content-editor/content-to
 import ModifierKeys from "/js/utilities/modifier-keys.utility.js";
 import { firstCharToUpperCase } from "/js/utilities/string.utility.js";
 import { modalPopupComponent } from "/js/components/modal-popup-component.js";
+import SVG from "/js/utilities/svg.utility.js";
 
 export default class ContentEditable extends HTMLElement {
     static INHERIT = Object.freeze('inherit');
@@ -53,7 +54,7 @@ export default class ContentEditable extends HTMLElement {
         this.#shadowRoot.append(this.#toolbar);
         this.#setupToolbar();
 
-        const cssSVG = this.#symbolToSvg('#svg-link', '1em', '1em').outerHTML
+        const cssSVG = SVG.fromSymbol('#svg-link', '1em', '1em').outerHTML
             .replaceAll(/\s{2,}/g, '')
             .replaceAll('\n', '')
             .replaceAll('<', '%3C')
@@ -283,11 +284,11 @@ export default class ContentEditable extends HTMLElement {
         button.title = defaultState.title;
         button.ariaLabel = defaultState.title;
 
-        const defaultSvg = this.#symbolToSvg(defaultState.symbolId)
+        const defaultSvg = SVG.fromSymbol(defaultState.symbolId)
         const svgs = [ defaultSvg ];
 
         if (activeState?.title && activeState?.symbolId) {
-            const activeSvg = this.#symbolToSvg(activeState.symbolId);
+            const activeSvg = SVG.fromSymbol(activeState.symbolId);
 
             if (activeSvg) {
                 svgs.push(activeSvg);
@@ -628,33 +629,5 @@ export default class ContentEditable extends HTMLElement {
             .addEventListener('click', () => this.#clipboard.copy());
         this.#attachNewSvgButton({title: 'Paste (Ctrl + V)\nShift click: paste unformatted (Ctrl + Shift + V)', symbolId: '#svg-content-paste'})
             .addEventListener('click', () => this.#clipboard.paste());
-    }
-
-    /**
-     * @param {string} symbolId 
-     * @param {string} [width='2em'] 
-     * @param {string} [height='2em'] 
-     * @returns {SVGSVGElement|null}
-     */
-    #symbolToSvg(symbolId, width = '2em', height = '2em') {
-        /** @type {SVGSymbolElement} */
-        const symbol = document.querySelector(
-            symbolId[0] === '#' ? symbolId : `#${symbolId}`
-        );
-
-        if (symbol?.localName !== 'symbol')
-            return null;
-
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        svg.setAttribute('width', width);
-        svg.setAttribute('height', height);
-
-        for (const {localName, value} of symbol.attributes)
-            localName !== 'id' && svg.setAttribute(localName, value);
-
-        svg.innerHTML = symbol.innerHTML;
-
-        return svg;
     }
 }

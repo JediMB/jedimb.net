@@ -1,4 +1,5 @@
 import ContentContainerElement from "/js/custom-elements/content-editor/content-container-element.js";
+import SVG from "/js/utilities/svg.utility.js";
 
 export default class ContentToolbarElement extends HTMLElement {
     /** @type {ShadowRoot} */ #shadowRoot;
@@ -144,11 +145,11 @@ export default class ContentToolbarElement extends HTMLElement {
         button.title = defaultState.title;
         button.ariaLabel = defaultState.title;
 
-        const defaultSvg = this.#symbolToSvg(defaultState.symbolId)
+        const defaultSvg = SVG.fromSymbol(defaultState.symbolId);
         const svgs = [ defaultSvg ];
 
         if (activeState?.title && activeState?.symbolId) {
-            const activeSvg = this.#symbolToSvg(activeState.symbolId);
+            const activeSvg = SVG.fromSymbol(activeState.symbolId);
 
             if (activeSvg) {
                 svgs.push(activeSvg);
@@ -163,31 +164,6 @@ export default class ContentToolbarElement extends HTMLElement {
         button.append(...svgs);
         this.#shadowRoot.append(button);
         return button;
-    }
-
-    /**
-     * @param {string} symbolId 
-     * @returns {SVGSVGElement|null}
-     */
-    #symbolToSvg(symbolId) {
-        /** @type {SVGSymbolElement} */
-        const symbol = document.querySelector(
-            symbolId[0] === '#' ? symbolId : `#${symbolId}`
-        );
-
-        if (symbol.localName !== 'symbol')
-            return null;
-
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '2em');
-        svg.setAttribute('height', '2em');
-
-        for (const {localName, value} of symbol.attributes)
-            localName !== 'id' && svg.setAttribute(localName, value);
-
-        svg.innerHTML = symbol.innerHTML;
-
-        return svg;
     }
 
     /** @param {boolean} active  */
