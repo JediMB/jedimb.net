@@ -234,7 +234,7 @@ export const modalPopupComponent = document.querySelector('modal-popup-component
 /**
  * @typedef PopupInput
  * @type {object}
- * @property {'text'|'radio'|'checkbox'} type
+ * @property {'text'|'url'|'radio'|'checkbox'} type
  * @property {string} name
  * @property {string} labelText
  * @property {string} [value]

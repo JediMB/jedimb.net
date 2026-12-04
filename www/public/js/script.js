@@ -4273,7 +4273,7 @@ class ContentEditable extends HTMLElement {
             modalPopupComponent.create({
                 title: 'Add link',
                 inputs: [
-                    { type: 'text', labelText: 'Link:', name: 'url' },
+                    { type: 'url', labelText: 'Link:', name: 'url' },
                     { type: 'text', labelText: 'Title:', name: 'title' }
                 ],
                 buttons: [
