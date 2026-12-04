@@ -81,7 +81,7 @@ use App\Components\ModalPopupComponent;
             <dialog class="<?= "{$baseClass}__box" ?>" open>
                 <h1 class="<?= "{$baseClass}__heading" ?>"></h1>
                 <modal-body class="<?= "{$baseClass}__body" ?>">
-                    <form class="<?= "{$baseClass}__form" ?>"></form>
+                    <form autocomplete="off" class="<?= "{$baseClass}__form" ?>"></form>
                 </modal-body>
                 <menu class="<?= "{$baseClass}__buttons" ?>"></menu>
             </dialog>

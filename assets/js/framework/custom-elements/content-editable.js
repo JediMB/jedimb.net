@@ -1,10 +1,11 @@
 import ContentClipboardManager from "/js/utilities/content-clipboard-manager.js";
+import ContentLinkElement from "/js/custom-elements/content-editor/content-link-element.js";
 import ContentTextFormatter from "/js/utilities/content-text-formatter.js";
 import ContentToolbarElement from "/js/custom-elements/content-editor/content-toolbar-element.js";
 import ModifierKeys from "/js/utilities/modifier-keys.utility.js";
+import SVG from "/js/utilities/svg.utility.js";
 import { firstCharToUpperCase } from "/js/utilities/string.utility.js";
 import { modalPopupComponent } from "/js/components/modal-popup-component.js";
-import SVG from "/js/utilities/svg.utility.js";
 
 export default class ContentEditable extends HTMLElement {
     static INHERIT = Object.freeze('inherit');
@@ -54,12 +55,6 @@ export default class ContentEditable extends HTMLElement {
         this.#shadowRoot.append(this.#toolbar);
         this.#setupToolbar();
 
-        const cssSVG = SVG.fromSymbol('#svg-link', '1em', '1em').outerHTML
-            .replaceAll(/\s{2,}/g, '')
-            .replaceAll('\n', '')
-            .replaceAll('<', '%3C')
-            .replaceAll('>', '%3E');
-
         this._addCSS(`
             :focus-visible,
             :-moz-focusring {
@@ -69,25 +64,6 @@ export default class ContentEditable extends HTMLElement {
 
             :host {
                 cursor: default;
-            }
-
-            a[data-href] {
-                color: var(--clr-link);
-                cursor: pointer;
-
-                &:visited {
-                    color: var(--clr-link-visited);
-                }
-
-                &:hover,
-                &:focus-visible {
-                    color: var(--clr-link-hover);
-                    text-decoration: underline;
-
-                    &::before {
-                        content: url('data:image/svg+xml,${cssSVG}');
-                    }
-                }
             }
 
             ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`} {
@@ -191,11 +167,6 @@ export default class ContentEditable extends HTMLElement {
         content.tabIndex = 0;
 
         content.addEventListener('click', event => {
-            if (event.target instanceof HTMLAnchorElement && event.target.dataset.href) {
-                if (ModifierKeys.inEvent(event, ModifierKeys.CTRL))
-                    window.open(event.target.dataset.href, '_blank');
-            }
-
             if (!this.#subContentType)
                 return this.#activate();
             
@@ -548,7 +519,6 @@ export default class ContentEditable extends HTMLElement {
             TODO:
             - Separated categories for either formatting the text or modifying the block element
             - Dropdown that lets you choose between the different content types
-            - A-links!
         */
 
         const tagButtons = this.#tagButtons;
@@ -565,15 +535,16 @@ export default class ContentEditable extends HTMLElement {
         tagButtons['s'] = this.#attachNewSvgButton({title: 'Strikethrough', symbolId: '#svg-text-strikethrough'})
         tagButtons['s'].addEventListener('click', () => this.#formatter.toggleTag('s'));
 
-        tagButtons['a'] = this.#attachNewSvgButton(
+        const linkName = customElements.getName(ContentLinkElement);
+        tagButtons[linkName] = this.#attachNewSvgButton(
             {title: 'Add link', symbolId: '#svg-link-add'},
             {title: 'Remove link', symbolId: '#svg-link-remove'});
-        tagButtons['a'].addEventListener('click', () => {
+        tagButtons[linkName].addEventListener('click', () => {
             if (!this.#editable.textContent.trim())
                 return;
 
-            if (tagButtons['a'].classList.contains('active')) {
-                this.#formatter.toggleTag('a');
+            if (tagButtons[linkName].classList.contains('active')) {
+                this.#formatter.toggleTag(linkName);
                 return;
             }
 
@@ -591,7 +562,6 @@ export default class ContentEditable extends HTMLElement {
             const ranges = this.#formatter.getRanges(selection);
 
             this.#blurDisabled = true;
-            // TODO: Replace 'a[href]' elements with 'content-link' custom elements, that set themselves up with appropriate event listeners
             modalPopupComponent.create({
                 title: 'Add link',
                 inputs: [
@@ -604,13 +574,10 @@ export default class ContentEditable extends HTMLElement {
                         for (const range of ranges)
                             selection.addRange(range);
 
-                        this.#formatter.formatSelection(selection, 'a', {
+                        this.#formatter.formatSelection(selection, linkName, {
                             'data-href': inputData.get('url').toString(),
                             'data-title': inputData.get('title').toString(),
-                            'data-aria-label': inputData.get('title').toString(),
-                            'tabindex': '0',
-                            title: 'Hold ctrl and click to open link',
-                            'aria-label': 'Hold ctrl and click or press enter to open link'
+                            'data-aria-label': inputData.get('title').toString()
                         });
                         this.#blurDisabled = false;
                     } },
