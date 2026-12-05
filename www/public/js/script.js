@@ -3150,6 +3150,7 @@ class ContentLinkElement extends HTMLElement {
         this.#iconWrapper.addEventListener('click', this.#onIconClick);
         this.addEventListener('click', this.#onClick);
         this.#textWrapper.addEventListener('blur', this.#onTextBlur);
+        // TODO: keypress and keydown event listeners
 
         const stylesheet = new CSSStyleSheet();
         stylesheet.replaceSync(`
