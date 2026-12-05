@@ -8,10 +8,12 @@ export default class ContentLinkElement extends HTMLElement {
     #iconWrapper;
     #textWrapper;
 
-    #mutationObserver;
-
     constructor() {
         super();
+        this.#onIconClick = this.#onIconClick.bind(this);
+        this.#onTextBlur = this.#onTextBlur.bind(this);
+        this.#onClick = this.#onClick.bind(this);
+
         this.#shadowroot = this.attachShadow({mode: 'closed'});
         this.#content = document.createElement('span');
         this.#content.contentEditable = 'false';
@@ -24,18 +26,9 @@ export default class ContentLinkElement extends HTMLElement {
         this.#content.append(this.#iconWrapper, this.#textWrapper);
         this.#shadowroot.append(this.#content);
 
+        this.#iconWrapper.addEventListener('click', this.#onIconClick);
         this.addEventListener('click', this.#onClick);
-
-        this.#mutationObserver = new MutationObserver(() => {
-            this.#textWrapper.replaceChildren(...this.cloneNode(true).childNodes);
-        });
-        this.#mutationObserver.observe(
-            this, {
-                characterData: true,
-                childList: true,
-                subtree: true
-            }
-        );
+        this.#textWrapper.addEventListener('blur', this.#onTextBlur);
 
         const stylesheet = new CSSStyleSheet();
         stylesheet.replaceSync(`
@@ -63,27 +56,27 @@ export default class ContentLinkElement extends HTMLElement {
                 width: 1em;
                 opacity: 1;
             }
+
+            .text[contenteditable] {
+                cursor: text;
+            }
         `);
         this.#shadowroot.adoptedStyleSheets.push(stylesheet);
     }
 
     connectedCallback() {
         this.tabIndex = 0;
-        this.#textWrapper.title = 'Click to edit. Ctrl + click to open link.';
+        this.#iconWrapper.title = 'Click to edit link properties. Ctrl + click to open hyperlink.'
+        this.#textWrapper.title = 'Click to edit link text. Ctrl + click to open hyperlink.';
         this.#textWrapper.ariaLabel = this.#textWrapper.title;
+        this.#textWrapper.replaceChildren(...this.cloneNode(true).childNodes);
     }
 
     disconnectedCallback() {}
 
     /** @param {PointerEvent} event  */
-    #onClick(event) {
-        /* TODO:
-            Implement light contenteditable functionality.
-            Exclude the actual ContentEditable's link button from the tagButtons collection,
-                as it can't detect when it should be considered active
-            Send an event to handle that instead
-
-        */
+    #onIconClick = (event) => {
+        event.stopPropagation();
 
         const eventKeys = ModifierKeys.eventKeys(event);
 
@@ -115,6 +108,52 @@ export default class ContentLinkElement extends HTMLElement {
                         { type: 'default', text: 'Cancel', noValidation: true } // Option to specify this as the "click outside" option
                     ]
                 });
+                break;
+        }
+
+    }
+
+    /** @param {FocusEvent} event  */
+    #onTextBlur = () => {
+        this.dispatchEvent(new CustomEvent('content-link', {
+            bubbles: true,
+            detail: false
+        }));
+
+        if (!this.#textWrapper.textContent.trim())
+            this.remove();
+
+        this.replaceChildren(...this.#textWrapper.cloneNode(true).childNodes);
+
+        this.#textWrapper.contentEditable = 'inherit';
+    }
+
+    /** @param {PointerEvent} event  */
+    #onClick = (event) => {
+        event.stopPropagation();
+
+        const eventKeys = ModifierKeys.eventKeys(event);
+
+        switch (eventKeys) {
+            case ModifierKeys.CTRL:
+                try {
+                    window.open(this.dataset.href, '_blank');
+                }
+                catch (err) {
+                    // Mark element as erroneous
+                }
+                break;
+
+            case ModifierKeys.NONE:
+                if (this.#textWrapper.contentEditable === 'true')
+                    return;
+
+                this.dispatchEvent(new CustomEvent('content-link', {
+                    bubbles: true,
+                    detail: true
+                }));
+                this.#textWrapper.contentEditable = 'true';
+                this.#textWrapper.focus();
                 break;
         }
     }

@@ -21,8 +21,8 @@ export default class ContentEditable extends HTMLElement {
     #shadowRoot;
 
     #toolbar;
-    /** @type {Object.<string, HTMLButtonElement>} */
-    #tagButtons = {};
+    /** @type {Object.<string, HTMLButtonElement>} */ #tagButtons = {};
+    /** @type {HTMLButtonElement} */ #linkButton;
 
     #blurDisabled = false;
     #allowedContentTypes;
@@ -536,14 +536,15 @@ export default class ContentEditable extends HTMLElement {
         tagButtons['s'].addEventListener('click', () => this.#formatter.toggleTag('s'));
 
         const linkName = customElements.getName(ContentLinkElement);
-        tagButtons[linkName] = this.#attachNewSvgButton(
+        this.#linkButton = this.#attachNewSvgButton(
             {title: 'Add link', symbolId: '#svg-link-add'},
-            {title: 'Remove link', symbolId: '#svg-link-remove'});
-        tagButtons[linkName].addEventListener('click', () => {
+            {title: 'Remove link', symbolId: '#svg-link-remove'}
+        );
+        this.#linkButton.addEventListener('click', () => {
             if (!this.#editable.textContent.trim())
                 return;
 
-            if (tagButtons[linkName].classList.contains('active')) {
+            if (this.#linkButton.classList.contains('active')) {
                 this.#formatter.toggleTag(linkName);
                 return;
             }
@@ -589,6 +590,13 @@ export default class ContentEditable extends HTMLElement {
                 ]
             });
         });
+
+        this.#content.addEventListener('content-link', /** @param {CustomEvent<boolean>} event */
+            event => {
+                event.stopPropagation();
+                this.#linkButton.disabled = event.detail;
+            }
+        );
 
         this.#attachNewSvgButton({title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'})
             .addEventListener('click', () => this.#clipboard.cut());
