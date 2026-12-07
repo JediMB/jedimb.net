@@ -27,6 +27,7 @@ export default class ContentEditable extends HTMLElement {
     #blurDisabled = false;
     #allowedContentTypes;
     #subContentType;
+    #multiLineSupport;
     /** @type {string[]} */ #validInlineTags = [];
 
     /** The localName of the content element */
@@ -36,13 +37,14 @@ export default class ContentEditable extends HTMLElement {
      * @param {string[]} contentTypes Allowed types (localNames) of the content element
      * @param  {string|null} [subContentType] One or more children of this type are needed in the content element
      */
-    constructor(contentTypes, subContentType = null) {
+    constructor(contentTypes, subContentType = null, multiLineSupport = true) {
         super();
         this.#handleKeyboardCommands = this.#handleKeyboardCommands.bind(this);
         this.#handleSelectionChange = this.#handleSelectionChange.bind(this);
 
         this.#allowedContentTypes = [...contentTypes];
         this.#subContentType = subContentType || null;
+        this.#multiLineSupport = !!multiLineSupport;
 
         this.#shadowRoot = this.attachShadow({ mode: 'closed' });
         this.setType(contentTypes[0]);
@@ -428,6 +430,9 @@ export default class ContentEditable extends HTMLElement {
         event.preventDefault();
         event.stopPropagation();
 
+        if (!this.#multiLineSupport)
+            return;
+
         const selection = getSelection();
         const ranges = selection.getComposedRanges()
             .map((_, index) => selection.getRangeAt(index))
@@ -457,6 +462,9 @@ export default class ContentEditable extends HTMLElement {
 
     /** @param {KeyboardEvent} event */
     #interceptVerticalArrowMovement(event) {
+        if (!this.#multiLineSupport)
+            return;
+
         const neighborAnchor = this.#subContentType
             ? this.#editable
             : this;
