@@ -224,488 +224,6 @@ class ContentClipboardManager {
 
 
 
-/* IMPORT: /js/utilities/modifier-keys.utility.js */
-
-class ModifierKeys {
-    /** @type {0b0} */ static NONE = Object.freeze(0b0);
-    /** @type {0b1} */ static SHIFT = Object.freeze(0b1);
-    /** @type {0b10} */ static CTRL = Object.freeze(0b10);
-    /** @type {0b100} */ static ALT = Object.freeze(0b100);
-    /** @type {0b1000} */ static META = Object.freeze(0b1000);
-
-    /**
-     * @param {KeyboardEvent} event 
-     * @returns {number} 
-     */
-    static eventKeys(event) {
-        return (event.shiftKey * ModifierKeys.SHIFT)
-            + (event.ctrlKey * ModifierKeys.CTRL)
-            + (event.altKey * ModifierKeys.ALT)
-            + (event.metaKey * ModifierKeys.META);
-    }
-
-    /**
-     * @param {KeyboardEvent|PointerEvent} event 
-     * @param {number} modifiers 
-     * @returns {boolean}
-     */
-    static inEvent(event, modifiers) {
-        return modifiers === ModifierKeys.eventKeys(event);
-    }
-}
-
-
-/* IMPORT: /js/components/modal-popup-component.js */
-
-class ModalPopupComponent extends HTMLElement {
-    /** @type {HTMLTemplateElement} */ #template;
-    /** @type {HTMLButtonElement[]} */ #focusTargets = [];
-    /** @type {HTMLElement} */ #currentModal = null;
-    /** @type {HTMLFormElement} */ #currentForm = null;
-
-    constructor() {
-        super();
-        this.#keydownCapture = this.#keydownCapture.bind(this);
-    }
-
-    connectedCallback() {
-        this.#template = this.querySelector('template');
-    }
-
-    disconnectedCallback() {}
-
-    close() {
-        this.#currentModal.querySelector('dialog')?.close();
-        this.#currentModal.remove();
-        this.#currentModal = null;
-        this.#currentForm = null;
-        this.#focusTargets = [];
-        document.removeEventListener('keydown', this.#keydownCapture);
-        document.documentElement.classList.remove('disable-scrolling');
-    }
-
-    /**
-     * @param {object} param0
-     * @param {string|null} param0.title
-     * @param {string|null} param0.prompt
-     * @param {PopupInput[]} param0.inputs
-     * @param {PopupButton[]} param0.buttons
-     */
-    create({title, prompt, inputs = [], buttons = [{}]}) {
-        if (!this.#template) {
-            // TODO: Implement proper notification
-            console.error('No modal popup template found');
-            return;
-        }
-
-        /** @type {DocumentFragment} */
-        const clone = this.#template.content.cloneNode(true);
-        
-        this.#currentModal = clone.firstElementChild;
-
-        const dialog = this.#currentModal.querySelector('dialog');
-
-        const heading = dialog.querySelector('h1');
-        const body = dialog.querySelector('modal-body');
-        const form = body.querySelector('form');
-        const buttonList = dialog.querySelector('menu');
-
-        heading.textContent = title?.trim();
-        if (!heading.textContent)
-            heading.remove();
-
-        const bodyText = prompt?.trim();
-        if (bodyText) {
-            const div = document.createElement('div');
-            div.textContent = bodyText;
-            body.append(div);
-        }
-
-        if (!inputs?.length)
-            form.remove();
-        else
-            this.#currentForm = form;
-
-        for (const [index, input] of inputs.entries())
-            form.append(this.#createInputItem(input, index));
-
-        for (const button of buttons)
-            buttonList.append(this.#createButtonItem(button));
-
-        this.#focusTargets = [ dialog, ...form.querySelectorAll('input'), ...buttonList.querySelectorAll('button') ];
-
-        document.documentElement.classList.add('disable-scrolling');
-        document.addEventListener('keydown', this.#keydownCapture);
-        this.append(clone);
-        dialog.focus();
-    }
-
-    /**
-     * @param {PopupButton} param0
-     * @returns {HTMLLIElement}
-     */
-    #createButtonItem({text, type, noValidation, callbackFn}) {
-        const listItem = document.createElement('li');
-        const button = document.createElement('button');
-        listItem.append(button);
-
-        button.type = 'button';
-
-        if (callbackFn && typeof callbackFn !== 'function') {
-            button.textContent = '[Error]';
-            button.classList.add('btn-warn');
-            return listItem;
-        }
-
-        button.textContent = text?.trim();
-        button.textContent ||= 'Cancel';
-        
-        switch (type) {
-            case 'warn':
-                button.classList.add('btn-warn');
-                break;
-
-            case 'primary':
-                button.classList.add('btn-primary');
-                break;
-
-            case 'default':
-            default:
-                button.classList.add('btn-secondary');
-                break;
-        }
-
-        button.addEventListener('click', () => {
-            if (!noValidation && this.#currentForm && !this.#currentForm.checkValidity()) {
-                return;
-            }
-
-            if (this.#currentForm)
-                callbackFn?.call(this, new FormData(this.#currentForm));
-            else
-                callbackFn?.call(this);
-
-            this.close();
-        });
-
-        return listItem;
-    }
-
-    /**
-     * @param {PopupInput} param0
-     * @param {number} index 
-     * @returns {HTMLDivElement}
-     */
-    #createInputItem({type, name, labelText, value, checked, optional}, index) {
-        const div = document.createElement('div');
-
-        if (!type || !name || !labelText) {
-            console.error('Missing values in createInputItem argument');
-            div.textContent = 'Error';
-            return div;
-        }
-
-        const label = document.createElement('label');
-        const input = document.createElement('input');
-        const text = document.createTextNode(labelText.trim());
-
-        input.type = type;
-        input.name = name;
-        input.required = !optional;
-        input.id = `modal-popup-input-${index}`;
-        label.htmlFor = input.id;
-        
-        if (value)
-            input.value = value.trim();
-
-        switch (type) {
-            case 'checkbox':
-            case 'radio':
-                input.checked = !!checked;
-                label.append(input, text);
-                break;
-
-            default:
-                input.placeholder = input.required ? 'Required' : 'Optional';
-                label.append(text, input);
-                break;
-        }
-
-        div.append(label);
-        return div;
-    }
-
-    /**
-     * @param {KeyboardEvent} event 
-     * @param {boolean} event.shiftKey
-     */
-    #focusTrap({ shiftKey }) {
-        if (!this.#focusTargets?.length)
-            return;
-
-        if (this.#focusTargets.length === 1) {
-            this.#focusTargets[0].focus();
-            return;
-        }
-
-        const activeIndex = this.#focusTargets.indexOf(document.activeElement);
-
-        if (shiftKey) {
-            if (activeIndex < 1) {
-                this.#focusTargets.at(-1).focus();
-                return;
-            }
-
-            this.#focusTargets.at(activeIndex-1).focus();
-            return;
-        }
-
-        if (activeIndex === this.#focusTargets.length - 1) {
-            this.#focusTargets[0].focus();
-            return;
-        }
-
-        this.#focusTargets[activeIndex + 1].focus();
-        return;
-    }
-
-    /** @param {KeyboardEvent} event */
-    #keydownCapture = (event) => {
-        switch (event.key) {
-            case 'Tab':
-                event.preventDefault();
-                this.#focusTrap(event);
-                return;
-
-            case 'Escape':
-                event.preventDefault();
-                this.close();
-                return;
-        }
-    }
-}
-
-customElements.define('modal-popup-component', ModalPopupComponent);
-
-/** @type {ModalPopupComponent} */
-const modalPopupComponent = document.querySelector('modal-popup-component');
-
-/**
- * @typedef PopupInput
- * @type {object}
- * @property {'text'|'url'|'radio'|'checkbox'} type
- * @property {string} name
- * @property {string} labelText
- * @property {string} [value]
- * @property {boolean} [checked]
- * @property {boolean} [optional]
- */
-
-/**
- * @typedef PopupButton
- * @type {object}
- * @property {string} [text]
- * @property {'default'|'primary'|'warn'} [type]
- * @property {boolean} [noValidation]
- * @property {(inputData?: FormData) => void} [callbackFn]
- */
-
-
-/* IMPORT: /js/utilities/svg.utility.js */
-
-class SVG {
-    /**
-     * 
-     * @param {string} symbolId 
-     * @param {string} [width='2em'] 
-     * @param {string} [height='2em'] 
-     * @returns {SVGSVGElement|null}
-     */
-    static fromSymbol(symbolId, width = '2em', height = '2em') {
-        /** @type {SVGSymbolElement} */
-        const symbol = document.querySelector(
-            symbolId[0] === '#' ? symbolId : `#${symbolId}`
-        );
-
-        if (!(symbol instanceof SVGSymbolElement))
-            return null;
-
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-
-        for (const {localName, value} of symbol.attributes)
-            localName !== 'id' && svg.setAttribute(localName, value);
-
-        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        width && svg.setAttribute('width', width);
-        height && svg.setAttribute('height', height);
-
-        svg.innerHTML = symbol.innerHTML;
-
-        return svg;
-    }
-}
-
-class ContentLinkElement extends HTMLElement {
-    #shadowroot;
-    #content;
-    #iconWrapper;
-    #textWrapper;
-
-    constructor() {
-        super();
-        this.#onIconClick = this.#onIconClick.bind(this);
-        this.#onTextBlur = this.#onTextBlur.bind(this);
-        this.#onClick = this.#onClick.bind(this);
-
-        this.#shadowroot = this.attachShadow({mode: 'closed'});
-        this.#content = document.createElement('span');
-        this.#content.contentEditable = 'false';
-        this.#content.classList.add('content');
-        this.#iconWrapper = document.createElement('span');
-        this.#iconWrapper.classList.add('svg');
-        this.#iconWrapper.append(SVG.fromSymbol('#svg-link', '1em', '1em'))
-        this.#textWrapper = document.createElement('span');
-        this.#textWrapper.classList.add('text');
-        this.#content.append(this.#iconWrapper, this.#textWrapper);
-        this.#shadowroot.append(this.#content);
-
-        this.#iconWrapper.addEventListener('click', this.#onIconClick);
-        this.addEventListener('click', this.#onClick);
-        this.#textWrapper.addEventListener('blur', this.#onTextBlur);
-        // TODO: keypress and keydown event listeners
-
-        const stylesheet = new CSSStyleSheet();
-        stylesheet.replaceSync(`
-            :host {
-                display: inline;
-                font-size: inherit;
-                cursor: pointer;
-                user-select: none;
-            }
-            
-            .content {
-                display: inline flex;
-                transition: padding 0.1s;
-            }
-            .content:hover { padding-inline-end: 0.5em; }
-
-            .svg {
-                overflow: hidden;
-                width: 0;
-                opacity: 0;
-                transition-property: width, opacity;
-                transition-duration: 0.1s, 0.25s;
-            }
-            .content:hover .svg {
-                width: 1em;
-                opacity: 1;
-            }
-
-            .text[contenteditable] {
-                cursor: text;
-            }
-        `);
-        this.#shadowroot.adoptedStyleSheets.push(stylesheet);
-    }
-
-    connectedCallback() {
-        this.tabIndex = 0;
-        this.#iconWrapper.title = 'Click to edit link properties. Ctrl + click to open hyperlink.'
-        this.#textWrapper.title = 'Click to edit link text. Ctrl + click to open hyperlink.';
-        this.#textWrapper.ariaLabel = this.#textWrapper.title;
-        this.#textWrapper.replaceChildren(...this.cloneNode(true).childNodes);
-    }
-
-    disconnectedCallback() {}
-
-    /** @param {PointerEvent} event  */
-    #onIconClick = (event) => {
-        event.stopPropagation();
-
-        const eventKeys = ModifierKeys.eventKeys(event);
-
-        switch (eventKeys) {
-            case ModifierKeys.CTRL:
-                try {
-                    window.open(this.dataset.href, '_blank');
-                }
-                catch (err) {
-                    // Mark element as erroneous
-                }
-                break;
-
-            case ModifierKeys.NONE:
-                modalPopupComponent.create({
-                    title: 'Edit link',
-                    inputs: [
-                        { type: 'text', labelText: 'Text:', name: 'text', value: this.#textWrapper.innerHTML }, // content-text element?
-                        { type: 'url', labelText: 'Link:', name: 'url', value: this.dataset.href },
-                        { type: 'text', labelText: 'Title:', name: 'title', value: this.dataset.title }
-                    ],
-                    buttons: [
-                        { type: 'warn', text: 'Remove', noValidation: true, callbackFn: () => {
-
-                        } },
-                        { type: 'primary', text: 'Save', callbackFn: (formData) => { // When there are text inputs, one button must be the "press enter" option
-
-                        } },
-                        { type: 'default', text: 'Cancel', noValidation: true } // Option to specify this as the "click outside" option
-                    ]
-                });
-                break;
-        }
-
-    }
-
-    /** @param {FocusEvent} event  */
-    #onTextBlur = () => {
-        this.dispatchEvent(new CustomEvent('content-link', {
-            bubbles: true,
-            detail: false
-        }));
-
-        if (!this.#textWrapper.textContent.trim())
-            this.remove();
-
-        this.replaceChildren(...this.#textWrapper.cloneNode(true).childNodes);
-
-        this.#textWrapper.contentEditable = 'inherit';
-    }
-
-    /** @param {PointerEvent} event  */
-    #onClick = (event) => {
-        event.stopPropagation();
-
-        const eventKeys = ModifierKeys.eventKeys(event);
-
-        switch (eventKeys) {
-            case ModifierKeys.CTRL:
-                try {
-                    window.open(this.dataset.href, '_blank');
-                }
-                catch (err) {
-                    // Mark element as erroneous
-                }
-                break;
-
-            case ModifierKeys.NONE:
-                if (this.#textWrapper.contentEditable === 'true')
-                    return;
-
-                this.dispatchEvent(new CustomEvent('content-link', {
-                    bubbles: true,
-                    detail: true
-                }));
-                this.#textWrapper.contentEditable = 'true';
-                this.#textWrapper.focus();
-                break;
-        }
-    }
-}
-
-customElements.define('content-link', ContentLinkElement);
-
-
 /* IMPORT: /js/utilities/content-text-formatter.js */
 
 class ContentTextFormatter {
@@ -1034,6 +552,521 @@ class ContentTextFormatter {
             selection.modify('move', 'forward', 'character');
     }
 }
+
+
+/* IMPORT: /js/utilities/modifier-keys.utility.js */
+
+class ModifierKeys {
+    /** @type {0b0} */ static NONE = Object.freeze(0b0);
+    /** @type {0b1} */ static SHIFT = Object.freeze(0b1);
+    /** @type {0b10} */ static CTRL = Object.freeze(0b10);
+    /** @type {0b100} */ static ALT = Object.freeze(0b100);
+    /** @type {0b1000} */ static META = Object.freeze(0b1000);
+
+    /**
+     * @param {KeyboardEvent} event 
+     * @returns {number} 
+     */
+    static eventKeys(event) {
+        return (event.shiftKey * ModifierKeys.SHIFT)
+            + (event.ctrlKey * ModifierKeys.CTRL)
+            + (event.altKey * ModifierKeys.ALT)
+            + (event.metaKey * ModifierKeys.META);
+    }
+
+    /**
+     * @param {KeyboardEvent|PointerEvent} event 
+     * @param {number} modifiers 
+     * @returns {boolean}
+     */
+    static inEvent(event, modifiers) {
+        return modifiers === ModifierKeys.eventKeys(event);
+    }
+}
+
+
+/* IMPORT: /js/utilities/svg.utility.js */
+
+class SVG {
+    /**
+     * 
+     * @param {string} symbolId 
+     * @param {string} [width='2em'] 
+     * @param {string} [height='2em'] 
+     * @returns {SVGSVGElement|null}
+     */
+    static fromSymbol(symbolId, width = '2em', height = '2em') {
+        /** @type {SVGSymbolElement} */
+        const symbol = document.querySelector(
+            symbolId[0] === '#' ? symbolId : `#${symbolId}`
+        );
+
+        if (!(symbol instanceof SVGSymbolElement))
+            return null;
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+
+        for (const {localName, value} of symbol.attributes)
+            localName !== 'id' && svg.setAttribute(localName, value);
+
+        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        width && svg.setAttribute('width', width);
+        height && svg.setAttribute('height', height);
+
+        svg.innerHTML = symbol.innerHTML;
+
+        return svg;
+    }
+}
+
+
+/* IMPORT: /js/components/modal-popup-component.js */
+
+class ModalPopupComponent extends HTMLElement {
+    /** @type {HTMLTemplateElement} */ #template;
+    /** @type {HTMLButtonElement[]} */ #focusTargets = [];
+    /** @type {HTMLElement} */ #currentModal = null;
+    /** @type {HTMLFormElement} */ #currentForm = null;
+
+    constructor() {
+        super();
+        this.#keydownCapture = this.#keydownCapture.bind(this);
+    }
+
+    connectedCallback() {
+        this.#template = this.querySelector('template');
+    }
+
+    disconnectedCallback() {}
+
+    close() {
+        this.#currentModal.querySelector('dialog')?.close();
+        this.#currentModal.remove();
+        this.#currentModal = null;
+        this.#currentForm = null;
+        this.#focusTargets = [];
+        document.removeEventListener('keydown', this.#keydownCapture);
+        document.documentElement.classList.remove('disable-scrolling');
+    }
+
+    /**
+     * @param {object} param0
+     * @param {string|null} param0.title
+     * @param {string|null} param0.prompt
+     * @param {PopupInput[]} param0.inputs
+     * @param {PopupButton[]} param0.buttons
+     */
+    create({title, prompt, inputs = [], buttons = [{}]}) {
+        if (!this.#template) {
+            // TODO: Implement proper notification
+            console.error('No modal popup template found');
+            return;
+        }
+
+        /** @type {DocumentFragment} */
+        const clone = this.#template.content.cloneNode(true);
+        
+        this.#currentModal = clone.firstElementChild;
+
+        const dialog = this.#currentModal.querySelector('dialog');
+
+        const heading = dialog.querySelector('h1');
+        const body = dialog.querySelector('modal-body');
+        const form = body.querySelector('form');
+        const buttonList = dialog.querySelector('menu');
+
+        heading.textContent = title?.trim();
+        if (!heading.textContent)
+            heading.remove();
+
+        const bodyText = prompt?.trim();
+        if (bodyText) {
+            const div = document.createElement('div');
+            div.textContent = bodyText;
+            body.append(div);
+        }
+
+        if (!inputs?.length)
+            form.remove();
+        else
+            this.#currentForm = form;
+
+        for (const [index, input] of inputs.entries()) {
+            if (input.type === 'contenteditable')
+                form.append(this.#createContentEditable(input, index));
+            else
+                form.append(this.#createInputItem(input, index));
+        }
+
+        for (const button of buttons)
+            buttonList.append(this.#createButtonItem(button));
+
+        this.#focusTargets = [ dialog, ...form.querySelectorAll('input'), ...buttonList.querySelectorAll('button') ];
+
+        document.documentElement.classList.add('disable-scrolling');
+        document.addEventListener('keydown', this.#keydownCapture);
+        this.append(clone);
+        dialog.focus();
+    }
+
+    /**
+     * @param {PopupButton} param0
+     * @returns {HTMLLIElement}
+     */
+    #createButtonItem({text, type, noValidation, callbackFn}) {
+        const listItem = document.createElement('li');
+        const button = document.createElement('button');
+        listItem.append(button);
+
+        button.type = 'button';
+
+        if (callbackFn && typeof callbackFn !== 'function') {
+            button.textContent = '[Error]';
+            button.classList.add('btn-warn');
+            return listItem;
+        }
+
+        button.textContent = text?.trim();
+        button.textContent ||= 'Cancel';
+        
+        switch (type) {
+            case 'warn':
+                button.classList.add('btn-warn');
+                break;
+
+            case 'primary':
+                button.classList.add('btn-primary');
+                break;
+
+            case 'default':
+            default:
+                button.classList.add('btn-secondary');
+                break;
+        }
+
+        button.addEventListener('click', () => {
+            if (!noValidation && this.#currentForm && !this.#currentForm.checkValidity()) {
+                return;
+            }
+
+            if (this.#currentForm)
+                callbackFn?.call(this, new FormData(this.#currentForm));
+            else
+                callbackFn?.call(this);
+
+            this.close();
+        });
+
+        return listItem;
+    }
+
+    /**
+     * @param {PopupInput} param0 
+     * @param {number} index 
+     * @returns {HTMLElement}
+     */
+    #createContentEditable({name, labelText, fragment, optional}, index) {
+        const div = document.createElement('div');
+
+        if (!name || !labelText) {
+            console.error('Missing values in createContentEditable argument');
+            div.textContent = 'Error';
+            return div;
+        }
+
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.required = !optional;
+        input.id = `modal-popup-input-${index}`;
+       
+        const label = document.createElement('label');
+        label.textContent = labelText;
+        label.htmlFor = input.id;
+        label.append(input);
+
+        /** @type {ContentInlineElement} */
+        const editable = document.createElement('content-input');
+        if (fragment)
+            editable.appendDocumentFragment(fragment);
+        //editable.setPlaceholderText()
+        //editable.setValidInlineTags()
+
+        div.append(label, editable);
+
+        return div;
+    }
+
+    /**
+     * @param {PopupInput} param0
+     * @param {number} index 
+     * @returns {HTMLDivElement}
+     */
+    #createInputItem({type, name, labelText, value, checked, optional}, index) {
+        const div = document.createElement('div');
+
+        if (!type || !name || !labelText) {
+            console.error('Missing values in createInputItem argument');
+            div.textContent = 'Error';
+            return div;
+        }
+
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        const text = document.createTextNode(labelText.trim());
+
+        input.type = type;
+        input.name = name;
+        input.required = !optional;
+        input.id = `modal-popup-input-${index}`;
+        label.htmlFor = input.id;
+        
+        if (value)
+            input.value = value.trim();
+
+        switch (type) {
+            case 'checkbox':
+            case 'radio':
+                input.checked = !!checked;
+                label.append(input, text);
+                break;
+
+            default:
+                input.placeholder = input.required ? 'Required' : 'Optional';
+                label.append(text, input);
+                break;
+        }
+
+        div.append(label);
+        return div;
+    }
+
+    /**
+     * @param {KeyboardEvent} event 
+     * @param {boolean} event.shiftKey
+     */
+    #focusTrap({ shiftKey }) {
+        if (!this.#focusTargets?.length)
+            return;
+
+        if (this.#focusTargets.length === 1) {
+            this.#focusTargets[0].focus();
+            return;
+        }
+
+        const activeIndex = this.#focusTargets.indexOf(document.activeElement);
+
+        if (shiftKey) {
+            if (activeIndex < 1) {
+                this.#focusTargets.at(-1).focus();
+                return;
+            }
+
+            this.#focusTargets.at(activeIndex-1).focus();
+            return;
+        }
+
+        if (activeIndex === this.#focusTargets.length - 1) {
+            this.#focusTargets[0].focus();
+            return;
+        }
+
+        this.#focusTargets[activeIndex + 1].focus();
+        return;
+    }
+
+    /** @param {KeyboardEvent} event */
+    #keydownCapture = (event) => {
+        switch (event.key) {
+            case 'Tab':
+                event.preventDefault();
+                this.#focusTrap(event);
+                return;
+
+            case 'Escape':
+                event.preventDefault();
+                this.close();
+                return;
+        }
+    }
+}
+
+customElements.define('modal-popup-component', ModalPopupComponent);
+
+/** @type {ModalPopupComponent} */
+const modalPopupComponent = document.querySelector('modal-popup-component');
+
+/**
+ * @typedef PopupInput
+ * @type {object}
+ * @property {'contenteditable'|'text'|'url'|'radio'|'checkbox'} type
+ * @property {string} name
+ * @property {string} labelText
+ * @property {string} [value]
+ * @property {DocumentFragment} [fragment]
+ * @property {boolean} [checked]
+ * @property {boolean} [optional]
+ */
+
+/**
+ * @typedef PopupButton
+ * @type {object}
+ * @property {string} [text]
+ * @property {'default'|'primary'|'warn'} [type]
+ * @property {boolean} [noValidation]
+ * @property {(inputData?: FormData) => void} [callbackFn]
+ */
+
+class ContentLinkElement extends HTMLElement {
+    #shadowroot;
+    #content;
+    #iconWrapper;
+    #textWrapper;
+
+    /** @type {ContentTextFormatter} */ #formatter = null;
+    #formatterSubContainer = null;
+
+    constructor() {
+        super();
+        this.#onClick = this.#onClick.bind(this);
+        this.#onIconKeyDown = this.#onIconKeyDown.bind(this);
+
+        this.#shadowroot = this.attachShadow({mode: 'closed'});
+        this.#content = document.createElement('span');
+        this.#content.contentEditable = 'false';
+        this.#content.classList.add('content');
+        this.#iconWrapper = document.createElement('span');
+        this.#iconWrapper.classList.add('svg');
+        this.#iconWrapper.append(SVG.fromSymbol('#svg-link', '1em', '1em'))
+        this.#textWrapper = document.createElement('span');
+        this.#textWrapper.classList.add('text');
+        this.#content.append(this.#iconWrapper, this.#textWrapper);
+        this.#shadowroot.append(this.#content);
+
+        this.addEventListener('click', this.#onClick);
+        this.#iconWrapper.addEventListener('keydown', this.#onIconKeyDown);
+
+        const stylesheet = new CSSStyleSheet();
+        stylesheet.replaceSync(`
+            :host {
+                display: inline;
+                font-size: inherit;
+                cursor: pointer;
+                user-select: none;
+            }
+            
+            .content {
+                display: inline flex;
+                transition: padding 0.1s;
+            }
+                
+            .content:hover
+            .content:focus-within {
+                padding-inline-end: 0.5em;
+            }
+
+            .svg {
+                overflow: hidden;
+                width: 0;
+                opacity: 0;
+                transition-property: width, opacity;
+                transition-duration: 0.1s, 0.25s;
+            }
+            .content:hover .svg,
+            .content:focus-within .svg {
+                width: 1em;
+                opacity: 1;
+            }
+
+            .text[contenteditable] {
+                cursor: text;
+            }
+        `);
+        this.#shadowroot.adoptedStyleSheets.push(stylesheet);
+    }
+
+    connectedCallback() {
+        this.#content.tabIndex = 0;
+        this.#iconWrapper.tabIndex = 0;
+        this.#textWrapper.tabIndex = 0;
+        this.#iconWrapper.title = 'Click to edit link properties. Ctrl + click to open hyperlink.'
+        this.#iconWrapper.ariaLabel = 'Press enter to edit link properties. Ctrl + enter to open hyperlink.';
+        this.#textWrapper.title = 'Click to edit link text. Ctrl + click to open hyperlink.';
+        this.#textWrapper.ariaLabel = 'Press enter or start typing to edit link text. Ctrl + enter to open hyperlink.';
+        this.#textWrapper.replaceChildren(...this.cloneNode(true).childNodes);
+        
+        let parent = this.parentElement;
+        while (parent) {
+            if (parent instanceof ContentEditable) {
+                this.#formatter = parent.formatter;
+                break;
+            }
+            parent = parent.parentElement;
+        }
+    }
+
+    disconnectedCallback() {}
+
+    /** @param {PointerEvent} event  */
+    #onClick = (event) => {
+        event.stopPropagation();
+        this.#openOrEdit(event);
+    }
+    /** @param {PointerEvent|KeyboardEvent} event */
+    #openOrEdit(event) {
+        const eventKeys = ModifierKeys.eventKeys(event);
+
+        switch (eventKeys) {
+            case ModifierKeys.CTRL:
+                try {
+                    window.open(this.dataset.href, '_blank');
+                }
+                catch (err) {
+                    // Mark element as erroneous
+                }
+                break;
+
+            case ModifierKeys.NONE:
+                const fragment = document.createDocumentFragment();
+                fragment.append(...this.#textWrapper.cloneNode(true).childNodes);
+
+                modalPopupComponent.create({
+                    title: 'Edit link',
+                    inputs: [
+                        { type: 'contenteditable', labelText: 'Text:', name: 'text', fragment: fragment },
+                        { type: 'url', labelText: 'Link:', name: 'url', value: this.dataset.href },
+                        { type: 'text', labelText: 'Title:', name: 'title', value: this.dataset.title }
+                    ],
+                    buttons: [
+                        { type: 'warn', text: 'Remove', noValidation: true, callbackFn: () => {
+
+                        } },
+                        { type: 'primary', text: 'Save', callbackFn: (formData) => { // When there are text inputs, one button must be the "press enter" option
+
+                        } },
+                        { type: 'default', text: 'Cancel', noValidation: true } // Option to specify this as the "click outside" option
+                    ]
+                });
+                break;
+        }
+    }
+
+    /** @param {KeyboardEvent} event */
+    #onIconKeyDown = (event) => {
+        event.stopPropagation();
+
+        if (event.key !== 'Enter' && event.key !== 'Return')
+            return;
+
+        this.#openOrEdit(event);
+    }
+}
+
+customElements.define('content-link', ContentLinkElement);
+
+
+/* IMPORT: /js/utilities/content-text-formatter.js */
+
+
 
 
 /* IMPORT: /js/custom-elements/content-editor/content-toolbar-element.js */
@@ -2031,13 +2064,6 @@ class ContentEditable extends HTMLElement {
                 ]
             });
         });
-
-        this.#content.addEventListener('content-link', /** @param {CustomEvent<boolean>} event */
-            event => {
-                event.stopPropagation();
-                this.#linkButton.disabled = event.detail;
-            }
-        );
 
         this.#attachNewSvgButton({title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'})
             .addEventListener('click', () => this.#clipboard.cut());

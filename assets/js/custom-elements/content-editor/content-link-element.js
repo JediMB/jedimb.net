@@ -1,6 +1,7 @@
+import ContentTextFormatter from "/js/utilities/content-text-formatter.js";
 import ModifierKeys from "/js/utilities/modifier-keys.utility.js";
-import { modalPopupComponent } from "/js/components/modal-popup-component.js";
 import SVG from "/js/utilities/svg.utility.js";
+import { modalPopupComponent } from "/js/components/modal-popup-component.js";
 
 export default class ContentLinkElement extends HTMLElement {
     #shadowroot;
@@ -8,11 +9,13 @@ export default class ContentLinkElement extends HTMLElement {
     #iconWrapper;
     #textWrapper;
 
+    /** @type {ContentTextFormatter} */ #formatter = null;
+    #formatterSubContainer = null;
+
     constructor() {
         super();
-        this.#onIconClick = this.#onIconClick.bind(this);
-        this.#onTextBlur = this.#onTextBlur.bind(this);
         this.#onClick = this.#onClick.bind(this);
+        this.#onIconKeyDown = this.#onIconKeyDown.bind(this);
 
         this.#shadowroot = this.attachShadow({mode: 'closed'});
         this.#content = document.createElement('span');
@@ -26,10 +29,8 @@ export default class ContentLinkElement extends HTMLElement {
         this.#content.append(this.#iconWrapper, this.#textWrapper);
         this.#shadowroot.append(this.#content);
 
-        this.#iconWrapper.addEventListener('click', this.#onIconClick);
         this.addEventListener('click', this.#onClick);
-        this.#textWrapper.addEventListener('blur', this.#onTextBlur);
-        // TODO: keypress and keydown event listeners
+        this.#iconWrapper.addEventListener('keydown', this.#onIconKeyDown);
 
         const stylesheet = new CSSStyleSheet();
         stylesheet.replaceSync(`
@@ -44,7 +45,11 @@ export default class ContentLinkElement extends HTMLElement {
                 display: inline flex;
                 transition: padding 0.1s;
             }
-            .content:hover { padding-inline-end: 0.5em; }
+                
+            .content:hover
+            .content:focus-within {
+                padding-inline-end: 0.5em;
+            }
 
             .svg {
                 overflow: hidden;
@@ -53,7 +58,8 @@ export default class ContentLinkElement extends HTMLElement {
                 transition-property: width, opacity;
                 transition-duration: 0.1s, 0.25s;
             }
-            .content:hover .svg {
+            .content:hover .svg,
+            .content:focus-within .svg {
                 width: 1em;
                 opacity: 1;
             }
@@ -66,19 +72,34 @@ export default class ContentLinkElement extends HTMLElement {
     }
 
     connectedCallback() {
-        this.tabIndex = 0;
+        this.#content.tabIndex = 0;
+        this.#iconWrapper.tabIndex = 0;
+        this.#textWrapper.tabIndex = 0;
         this.#iconWrapper.title = 'Click to edit link properties. Ctrl + click to open hyperlink.'
+        this.#iconWrapper.ariaLabel = 'Press enter to edit link properties. Ctrl + enter to open hyperlink.';
         this.#textWrapper.title = 'Click to edit link text. Ctrl + click to open hyperlink.';
-        this.#textWrapper.ariaLabel = this.#textWrapper.title;
+        this.#textWrapper.ariaLabel = 'Press enter or start typing to edit link text. Ctrl + enter to open hyperlink.';
         this.#textWrapper.replaceChildren(...this.cloneNode(true).childNodes);
+        
+        let parent = this.parentElement;
+        while (parent) {
+            if (parent instanceof ContentEditable) {
+                this.#formatter = parent.formatter;
+                break;
+            }
+            parent = parent.parentElement;
+        }
     }
 
     disconnectedCallback() {}
 
     /** @param {PointerEvent} event  */
-    #onIconClick = (event) => {
+    #onClick = (event) => {
         event.stopPropagation();
-
+        this.#openOrEdit(event);
+    }
+    /** @param {PointerEvent|KeyboardEvent} event */
+    #openOrEdit(event) {
         const eventKeys = ModifierKeys.eventKeys(event);
 
         switch (eventKeys) {
@@ -92,10 +113,13 @@ export default class ContentLinkElement extends HTMLElement {
                 break;
 
             case ModifierKeys.NONE:
+                const fragment = document.createDocumentFragment();
+                fragment.append(...this.#textWrapper.cloneNode(true).childNodes);
+
                 modalPopupComponent.create({
                     title: 'Edit link',
                     inputs: [
-                        { type: 'text', labelText: 'Text:', name: 'text', value: this.#textWrapper.innerHTML }, // content-text element?
+                        { type: 'contenteditable', labelText: 'Text:', name: 'text', fragment: fragment },
                         { type: 'url', labelText: 'Link:', name: 'url', value: this.dataset.href },
                         { type: 'text', labelText: 'Title:', name: 'title', value: this.dataset.title }
                     ],
@@ -111,52 +135,16 @@ export default class ContentLinkElement extends HTMLElement {
                 });
                 break;
         }
-
     }
 
-    /** @param {FocusEvent} event  */
-    #onTextBlur = () => {
-        this.dispatchEvent(new CustomEvent('content-link', {
-            bubbles: true,
-            detail: false
-        }));
-
-        if (!this.#textWrapper.textContent.trim())
-            this.remove();
-
-        this.replaceChildren(...this.#textWrapper.cloneNode(true).childNodes);
-
-        this.#textWrapper.contentEditable = 'inherit';
-    }
-
-    /** @param {PointerEvent} event  */
-    #onClick = (event) => {
+    /** @param {KeyboardEvent} event */
+    #onIconKeyDown = (event) => {
         event.stopPropagation();
 
-        const eventKeys = ModifierKeys.eventKeys(event);
+        if (event.key !== 'Enter' && event.key !== 'Return')
+            return;
 
-        switch (eventKeys) {
-            case ModifierKeys.CTRL:
-                try {
-                    window.open(this.dataset.href, '_blank');
-                }
-                catch (err) {
-                    // Mark element as erroneous
-                }
-                break;
-
-            case ModifierKeys.NONE:
-                if (this.#textWrapper.contentEditable === 'true')
-                    return;
-
-                this.dispatchEvent(new CustomEvent('content-link', {
-                    bubbles: true,
-                    detail: true
-                }));
-                this.#textWrapper.contentEditable = 'true';
-                this.#textWrapper.focus();
-                break;
-        }
+        this.#openOrEdit(event);
     }
 }
 

@@ -67,8 +67,12 @@ export default class ModalPopupComponent extends HTMLElement {
         else
             this.#currentForm = form;
 
-        for (const [index, input] of inputs.entries())
-            form.append(this.#createInputItem(input, index));
+        for (const [index, input] of inputs.entries()) {
+            if (input.type === 'contenteditable')
+                form.append(this.#createContentEditable(input, index));
+            else
+                form.append(this.#createInputItem(input, index));
+        }
 
         for (const button of buttons)
             buttonList.append(this.#createButtonItem(button));
@@ -130,6 +134,42 @@ export default class ModalPopupComponent extends HTMLElement {
         });
 
         return listItem;
+    }
+
+    /**
+     * @param {PopupInput} param0 
+     * @param {number} index 
+     * @returns {HTMLElement}
+     */
+    #createContentEditable({name, labelText, fragment, optional}, index) {
+        const div = document.createElement('div');
+
+        if (!name || !labelText) {
+            console.error('Missing values in createContentEditable argument');
+            div.textContent = 'Error';
+            return div;
+        }
+
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.required = !optional;
+        input.id = `modal-popup-input-${index}`;
+       
+        const label = document.createElement('label');
+        label.textContent = labelText;
+        label.htmlFor = input.id;
+        label.append(input);
+
+        /** @type {ContentInlineElement} */
+        const editable = document.createElement('content-input');
+        if (fragment)
+            editable.appendDocumentFragment(fragment);
+        //editable.setPlaceholderText()
+        //editable.setValidInlineTags()
+
+        div.append(label, editable);
+
+        return div;
     }
 
     /**
@@ -234,10 +274,11 @@ export const modalPopupComponent = document.querySelector('modal-popup-component
 /**
  * @typedef PopupInput
  * @type {object}
- * @property {'text'|'url'|'radio'|'checkbox'} type
+ * @property {'contenteditable'|'text'|'url'|'radio'|'checkbox'} type
  * @property {string} name
  * @property {string} labelText
  * @property {string} [value]
+ * @property {DocumentFragment} [fragment]
  * @property {boolean} [checked]
  * @property {boolean} [optional]
  */

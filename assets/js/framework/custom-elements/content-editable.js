@@ -599,13 +599,6 @@ export default class ContentEditable extends HTMLElement {
             });
         });
 
-        this.#content.addEventListener('content-link', /** @param {CustomEvent<boolean>} event */
-            event => {
-                event.stopPropagation();
-                this.#linkButton.disabled = event.detail;
-            }
-        );
-
         this.#attachNewSvgButton({title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'})
             .addEventListener('click', () => this.#clipboard.cut());
         this.#attachNewSvgButton({title: 'Copy (Ctrl + C)', symbolId: '#svg-content-copy'})
