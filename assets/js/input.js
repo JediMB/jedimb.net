@@ -1,3 +1,6 @@
+/* Framework */
+import ContentEditable from '/js/framework/custom-elements/content-editable.js';
+
 /* Constants */
 import * as editorConstants from './constants/editor-constants.js';
 import MarkupConstants from './constants/markup-constants.js';

@@ -1,3 +1,2045 @@
+/* Framework */
+
+
+/* IMPORT: /js/framework/custom-elements/content-editable.js */
+
+
+
+/* IMPORT: /js/utilities/content-clipboard-manager.js */
+
+class ContentClipboardManager {
+    /** @type {HTMLElement} */ #container;
+    /** @type {HTMLElement} */ #subContainer = null;
+    /** @type {string[]} */ #validInlineTags = [];
+
+    /**
+     * @param {HTMLElement} container 
+     * @param {string[]} validInlineTags 
+     */
+    constructor(container, validInlineTags) {
+        this.#pasteEvent = this.#pasteEvent.bind(this);
+
+        this.#container = container;
+
+        if (validInlineTags)
+            this.#validInlineTags = [...validInlineTags];
+
+        this.#container.addEventListener('paste', this.#pasteEvent);
+    }
+
+    async copy() { await this.#copyToClipboard(); }
+
+    async cut() { await this.#copyToClipboard({deleteSelection: true}); }
+
+    async paste() {
+        const [data, contentType] = await this.#findClipboardText('text/html', 'text/plain');
+
+        if (!data) return;
+
+        this.#pasteToSelection(data, contentType);
+    }
+
+    /** @param {HTMLElement} subContainer  */
+    setSubContainer(subContainer) {
+        this.#subContainer = subContainer;
+    }
+
+    /** @param {string[]} newInlineTags  */
+    setValidInlineTags(newInlineTags) {
+        this.#validInlineTags = [...newInlineTags];
+    }
+
+    /**
+     * @param {string} html 
+     * @returns {string}
+     */
+    #cleanUp(html) {
+        const container = document.createElement('div');
+        container.innerHTML = html;
+
+        const elements = container.querySelectorAll('*');
+
+        for (const element of elements) {
+            const isValid = this.#validInlineTags.includes(element.localName);
+
+            if (!isValid) {
+                element.replaceWith(...element.childNodes);
+                continue;
+            }
+
+            for (const attribute of element.attributes) {
+                element.removeAttributeNode(attribute);
+            }
+        }
+
+        return container.innerHTML;
+    }
+
+    /**
+     * @param {object} options 
+     * @param {boolean} options.deleteSelection
+     */
+    async #copyToClipboard(options) {
+        const selection = getSelection();
+
+        if (selection.isCollapsed)
+            return;
+
+        try {
+            const validRanges = selection.getComposedRanges()
+                .map((_, index) => selection.getRangeAt(index))
+                .filter(range => (this.#subContainer || this.#container).contains(range.commonAncestorContainer));
+
+            const selectedContents = validRanges.map(range => {
+                let contents = range.cloneContents();
+                
+                let element = range.commonAncestorContainer;
+                if (element.nodeType === Node.TEXT_NODE)
+                    element = element.parentElement;
+
+                while (element && element !== (this.#subContainer || this.#container)) {
+                    const newElement = document.createElement(element.localName);
+                    newElement.append(contents);
+                    contents = newElement;
+                    element = element.parentElement;
+                }
+
+                return contents;
+            });
+
+            if (options?.deleteSelection)
+                validRanges.forEach(range => range.deleteContents());
+
+            if (!selectedContents.length)
+                return;
+
+            const [text, html] = this.#getTextAndHTML(selectedContents);
+
+            const clipboardItem = new ClipboardItem({
+                'text/plain': new Blob([text], { type: 'text/plain' }),
+                'text/html': new Blob([html], { type: 'text/html' })
+            });
+
+            await navigator.clipboard.write([clipboardItem]);
+        }
+        catch (_) {
+            if (options?.deleteSelection) {
+                document.execCommand('cut');
+                console.error('Fell back to execCommand cut functionality');
+                return;
+            }
+
+            document.execCommand('copy');
+            console.error('Fell back to execCommand copy functionality');
+        }
+    }
+
+    /**
+     * @typedef {'text/html'|'text/plain'} ContentType
+     * @param  {...ContentType} wantedContentTypes 
+     * @returns {Promise<[string, ContentType]|null[]>}
+     */
+    async #findClipboardText(...wantedContentTypes) {
+        const content = await navigator.clipboard.read();
+
+        for (const type of wantedContentTypes) {
+            const item = content.find(i => i.types.includes(type));
+
+            if (item) {
+                const blob = await item.getType(type);
+                return [await blob.text(), type];
+            }
+        }
+        
+        return [null];
+    }
+
+    #pasteEvent = (event) => {
+        if (!(this.#subContainer || this.#container).isContentEditable)
+            return;
+
+        for (const type of ['text/html', 'text/plain']) {
+            const data = event.clipboardData.getData(type);
+
+            if (data) {
+                event.preventDefault();
+                event.stopPropagation();
+                this.#pasteToSelection(data, type);
+                return;
+            }
+        }
+    }
+
+    /**
+     * @param {string} data 
+     * @param {ContentType} type 
+     */
+    #pasteToSelection(data, type) {
+        const selection = getSelection();
+
+        try {
+            const validRanges = selection.getComposedRanges()
+                .map((_, index) => selection.getRangeAt(index))
+                .filter(range => (this.#subContainer || this.#container).contains(range.commonAncestorContainer));
+
+            data = this.#cleanUp(data);
+
+            switch (type) {
+                case 'text/html':
+                    for (const range of validRanges) {
+                        range.deleteContents();
+                        range.insertNode(range.createContextualFragment(data));
+                        range.collapse();
+                    }
+                    break;
+
+                case 'text/plain':
+                    for (const range of validRanges) {
+                        range.deleteContents();
+                        range.insertNode(document.createTextNode(data));
+                        range.collapse();
+                    }
+                    break;
+            }
+        }
+        catch (_) {
+            document.execCommand('paste');
+            console.error('Fell back to execCommand paste functionality');
+        }
+    }
+
+    /**
+     * @param  {Node[]} nodes 
+     * @returns {[text: string, html: string]}
+     */
+    #getTextAndHTML(nodes) {
+        const container = document.createElement('div');
+        container.append(...nodes);
+        return [ container.innerText, container.innerHTML ];
+    }
+}
+
+
+/* IMPORT: /js/custom-elements/content-editor/content-link-element.js */
+
+
+
+/* IMPORT: /js/utilities/modifier-keys.utility.js */
+
+class ModifierKeys {
+    /** @type {0b0} */ static NONE = Object.freeze(0b0);
+    /** @type {0b1} */ static SHIFT = Object.freeze(0b1);
+    /** @type {0b10} */ static CTRL = Object.freeze(0b10);
+    /** @type {0b100} */ static ALT = Object.freeze(0b100);
+    /** @type {0b1000} */ static META = Object.freeze(0b1000);
+
+    /**
+     * @param {KeyboardEvent} event 
+     * @returns {number} 
+     */
+    static eventKeys(event) {
+        return (event.shiftKey * ModifierKeys.SHIFT)
+            + (event.ctrlKey * ModifierKeys.CTRL)
+            + (event.altKey * ModifierKeys.ALT)
+            + (event.metaKey * ModifierKeys.META);
+    }
+
+    /**
+     * @param {KeyboardEvent|PointerEvent} event 
+     * @param {number} modifiers 
+     * @returns {boolean}
+     */
+    static inEvent(event, modifiers) {
+        return modifiers === ModifierKeys.eventKeys(event);
+    }
+}
+
+
+/* IMPORT: /js/components/modal-popup-component.js */
+
+class ModalPopupComponent extends HTMLElement {
+    /** @type {HTMLTemplateElement} */ #template;
+    /** @type {HTMLButtonElement[]} */ #focusTargets = [];
+    /** @type {HTMLElement} */ #currentModal = null;
+    /** @type {HTMLFormElement} */ #currentForm = null;
+
+    constructor() {
+        super();
+        this.#keydownCapture = this.#keydownCapture.bind(this);
+    }
+
+    connectedCallback() {
+        this.#template = this.querySelector('template');
+    }
+
+    disconnectedCallback() {}
+
+    close() {
+        this.#currentModal.querySelector('dialog')?.close();
+        this.#currentModal.remove();
+        this.#currentModal = null;
+        this.#currentForm = null;
+        this.#focusTargets = [];
+        document.removeEventListener('keydown', this.#keydownCapture);
+        document.documentElement.classList.remove('disable-scrolling');
+    }
+
+    /**
+     * @param {object} param0
+     * @param {string|null} param0.title
+     * @param {string|null} param0.prompt
+     * @param {PopupInput[]} param0.inputs
+     * @param {PopupButton[]} param0.buttons
+     */
+    create({title, prompt, inputs = [], buttons = [{}]}) {
+        if (!this.#template) {
+            // TODO: Implement proper notification
+            console.error('No modal popup template found');
+            return;
+        }
+
+        /** @type {DocumentFragment} */
+        const clone = this.#template.content.cloneNode(true);
+        
+        this.#currentModal = clone.firstElementChild;
+
+        const dialog = this.#currentModal.querySelector('dialog');
+
+        const heading = dialog.querySelector('h1');
+        const body = dialog.querySelector('modal-body');
+        const form = body.querySelector('form');
+        const buttonList = dialog.querySelector('menu');
+
+        heading.textContent = title?.trim();
+        if (!heading.textContent)
+            heading.remove();
+
+        const bodyText = prompt?.trim();
+        if (bodyText) {
+            const div = document.createElement('div');
+            div.textContent = bodyText;
+            body.append(div);
+        }
+
+        if (!inputs?.length)
+            form.remove();
+        else
+            this.#currentForm = form;
+
+        for (const [index, input] of inputs.entries())
+            form.append(this.#createInputItem(input, index));
+
+        for (const button of buttons)
+            buttonList.append(this.#createButtonItem(button));
+
+        this.#focusTargets = [ dialog, ...form.querySelectorAll('input'), ...buttonList.querySelectorAll('button') ];
+
+        document.documentElement.classList.add('disable-scrolling');
+        document.addEventListener('keydown', this.#keydownCapture);
+        this.append(clone);
+        dialog.focus();
+    }
+
+    /**
+     * @param {PopupButton} param0
+     * @returns {HTMLLIElement}
+     */
+    #createButtonItem({text, type, noValidation, callbackFn}) {
+        const listItem = document.createElement('li');
+        const button = document.createElement('button');
+        listItem.append(button);
+
+        button.type = 'button';
+
+        if (callbackFn && typeof callbackFn !== 'function') {
+            button.textContent = '[Error]';
+            button.classList.add('btn-warn');
+            return listItem;
+        }
+
+        button.textContent = text?.trim();
+        button.textContent ||= 'Cancel';
+        
+        switch (type) {
+            case 'warn':
+                button.classList.add('btn-warn');
+                break;
+
+            case 'primary':
+                button.classList.add('btn-primary');
+                break;
+
+            case 'default':
+            default:
+                button.classList.add('btn-secondary');
+                break;
+        }
+
+        button.addEventListener('click', () => {
+            if (!noValidation && this.#currentForm && !this.#currentForm.checkValidity()) {
+                return;
+            }
+
+            if (this.#currentForm)
+                callbackFn?.call(this, new FormData(this.#currentForm));
+            else
+                callbackFn?.call(this);
+
+            this.close();
+        });
+
+        return listItem;
+    }
+
+    /**
+     * @param {PopupInput} param0
+     * @param {number} index 
+     * @returns {HTMLDivElement}
+     */
+    #createInputItem({type, name, labelText, value, checked, optional}, index) {
+        const div = document.createElement('div');
+
+        if (!type || !name || !labelText) {
+            console.error('Missing values in createInputItem argument');
+            div.textContent = 'Error';
+            return div;
+        }
+
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        const text = document.createTextNode(labelText.trim());
+
+        input.type = type;
+        input.name = name;
+        input.required = !optional;
+        input.id = `modal-popup-input-${index}`;
+        label.htmlFor = input.id;
+        
+        if (value)
+            input.value = value.trim();
+
+        switch (type) {
+            case 'checkbox':
+            case 'radio':
+                input.checked = !!checked;
+                label.append(input, text);
+                break;
+
+            default:
+                input.placeholder = input.required ? 'Required' : 'Optional';
+                label.append(text, input);
+                break;
+        }
+
+        div.append(label);
+        return div;
+    }
+
+    /**
+     * @param {KeyboardEvent} event 
+     * @param {boolean} event.shiftKey
+     */
+    #focusTrap({ shiftKey }) {
+        if (!this.#focusTargets?.length)
+            return;
+
+        if (this.#focusTargets.length === 1) {
+            this.#focusTargets[0].focus();
+            return;
+        }
+
+        const activeIndex = this.#focusTargets.indexOf(document.activeElement);
+
+        if (shiftKey) {
+            if (activeIndex < 1) {
+                this.#focusTargets.at(-1).focus();
+                return;
+            }
+
+            this.#focusTargets.at(activeIndex-1).focus();
+            return;
+        }
+
+        if (activeIndex === this.#focusTargets.length - 1) {
+            this.#focusTargets[0].focus();
+            return;
+        }
+
+        this.#focusTargets[activeIndex + 1].focus();
+        return;
+    }
+
+    /** @param {KeyboardEvent} event */
+    #keydownCapture = (event) => {
+        switch (event.key) {
+            case 'Tab':
+                event.preventDefault();
+                this.#focusTrap(event);
+                return;
+
+            case 'Escape':
+                event.preventDefault();
+                this.close();
+                return;
+        }
+    }
+}
+
+customElements.define('modal-popup-component', ModalPopupComponent);
+
+/** @type {ModalPopupComponent} */
+const modalPopupComponent = document.querySelector('modal-popup-component');
+
+/**
+ * @typedef PopupInput
+ * @type {object}
+ * @property {'text'|'url'|'radio'|'checkbox'} type
+ * @property {string} name
+ * @property {string} labelText
+ * @property {string} [value]
+ * @property {boolean} [checked]
+ * @property {boolean} [optional]
+ */
+
+/**
+ * @typedef PopupButton
+ * @type {object}
+ * @property {string} [text]
+ * @property {'default'|'primary'|'warn'} [type]
+ * @property {boolean} [noValidation]
+ * @property {(inputData?: FormData) => void} [callbackFn]
+ */
+
+
+/* IMPORT: /js/utilities/svg.utility.js */
+
+class SVG {
+    /**
+     * 
+     * @param {string} symbolId 
+     * @param {string} [width='2em'] 
+     * @param {string} [height='2em'] 
+     * @returns {SVGSVGElement|null}
+     */
+    static fromSymbol(symbolId, width = '2em', height = '2em') {
+        /** @type {SVGSymbolElement} */
+        const symbol = document.querySelector(
+            symbolId[0] === '#' ? symbolId : `#${symbolId}`
+        );
+
+        if (!(symbol instanceof SVGSymbolElement))
+            return null;
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+
+        for (const {localName, value} of symbol.attributes)
+            localName !== 'id' && svg.setAttribute(localName, value);
+
+        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        width && svg.setAttribute('width', width);
+        height && svg.setAttribute('height', height);
+
+        svg.innerHTML = symbol.innerHTML;
+
+        return svg;
+    }
+}
+
+class ContentLinkElement extends HTMLElement {
+    #shadowroot;
+    #content;
+    #iconWrapper;
+    #textWrapper;
+
+    constructor() {
+        super();
+        this.#onIconClick = this.#onIconClick.bind(this);
+        this.#onTextBlur = this.#onTextBlur.bind(this);
+        this.#onClick = this.#onClick.bind(this);
+
+        this.#shadowroot = this.attachShadow({mode: 'closed'});
+        this.#content = document.createElement('span');
+        this.#content.contentEditable = 'false';
+        this.#content.classList.add('content');
+        this.#iconWrapper = document.createElement('span');
+        this.#iconWrapper.classList.add('svg');
+        this.#iconWrapper.append(SVG.fromSymbol('#svg-link', '1em', '1em'))
+        this.#textWrapper = document.createElement('span');
+        this.#textWrapper.classList.add('text');
+        this.#content.append(this.#iconWrapper, this.#textWrapper);
+        this.#shadowroot.append(this.#content);
+
+        this.#iconWrapper.addEventListener('click', this.#onIconClick);
+        this.addEventListener('click', this.#onClick);
+        this.#textWrapper.addEventListener('blur', this.#onTextBlur);
+        // TODO: keypress and keydown event listeners
+
+        const stylesheet = new CSSStyleSheet();
+        stylesheet.replaceSync(`
+            :host {
+                display: inline;
+                font-size: inherit;
+                cursor: pointer;
+                user-select: none;
+            }
+            
+            .content {
+                display: inline flex;
+                transition: padding 0.1s;
+            }
+            .content:hover { padding-inline-end: 0.5em; }
+
+            .svg {
+                overflow: hidden;
+                width: 0;
+                opacity: 0;
+                transition-property: width, opacity;
+                transition-duration: 0.1s, 0.25s;
+            }
+            .content:hover .svg {
+                width: 1em;
+                opacity: 1;
+            }
+
+            .text[contenteditable] {
+                cursor: text;
+            }
+        `);
+        this.#shadowroot.adoptedStyleSheets.push(stylesheet);
+    }
+
+    connectedCallback() {
+        this.tabIndex = 0;
+        this.#iconWrapper.title = 'Click to edit link properties. Ctrl + click to open hyperlink.'
+        this.#textWrapper.title = 'Click to edit link text. Ctrl + click to open hyperlink.';
+        this.#textWrapper.ariaLabel = this.#textWrapper.title;
+        this.#textWrapper.replaceChildren(...this.cloneNode(true).childNodes);
+    }
+
+    disconnectedCallback() {}
+
+    /** @param {PointerEvent} event  */
+    #onIconClick = (event) => {
+        event.stopPropagation();
+
+        const eventKeys = ModifierKeys.eventKeys(event);
+
+        switch (eventKeys) {
+            case ModifierKeys.CTRL:
+                try {
+                    window.open(this.dataset.href, '_blank');
+                }
+                catch (err) {
+                    // Mark element as erroneous
+                }
+                break;
+
+            case ModifierKeys.NONE:
+                modalPopupComponent.create({
+                    title: 'Edit link',
+                    inputs: [
+                        { type: 'text', labelText: 'Text:', name: 'text', value: this.#textWrapper.innerHTML }, // content-text element?
+                        { type: 'url', labelText: 'Link:', name: 'url', value: this.dataset.href },
+                        { type: 'text', labelText: 'Title:', name: 'title', value: this.dataset.title }
+                    ],
+                    buttons: [
+                        { type: 'warn', text: 'Remove', noValidation: true, callbackFn: () => {
+
+                        } },
+                        { type: 'primary', text: 'Save', callbackFn: (formData) => { // When there are text inputs, one button must be the "press enter" option
+
+                        } },
+                        { type: 'default', text: 'Cancel', noValidation: true } // Option to specify this as the "click outside" option
+                    ]
+                });
+                break;
+        }
+
+    }
+
+    /** @param {FocusEvent} event  */
+    #onTextBlur = () => {
+        this.dispatchEvent(new CustomEvent('content-link', {
+            bubbles: true,
+            detail: false
+        }));
+
+        if (!this.#textWrapper.textContent.trim())
+            this.remove();
+
+        this.replaceChildren(...this.#textWrapper.cloneNode(true).childNodes);
+
+        this.#textWrapper.contentEditable = 'inherit';
+    }
+
+    /** @param {PointerEvent} event  */
+    #onClick = (event) => {
+        event.stopPropagation();
+
+        const eventKeys = ModifierKeys.eventKeys(event);
+
+        switch (eventKeys) {
+            case ModifierKeys.CTRL:
+                try {
+                    window.open(this.dataset.href, '_blank');
+                }
+                catch (err) {
+                    // Mark element as erroneous
+                }
+                break;
+
+            case ModifierKeys.NONE:
+                if (this.#textWrapper.contentEditable === 'true')
+                    return;
+
+                this.dispatchEvent(new CustomEvent('content-link', {
+                    bubbles: true,
+                    detail: true
+                }));
+                this.#textWrapper.contentEditable = 'true';
+                this.#textWrapper.focus();
+                break;
+        }
+    }
+}
+
+customElements.define('content-link', ContentLinkElement);
+
+
+/* IMPORT: /js/utilities/content-text-formatter.js */
+
+class ContentTextFormatter {
+    /** @type {HTMLElement} */ #container;
+    /** @type {HTMLElement} */ #subContainer = null;
+
+    /** @param {HTMLElement} shadowRootElement HTMLElement in the root of a shadow DOM */
+    constructor(shadowRootElement) {
+        if (!(shadowRootElement.getRootNode() instanceof ShadowRoot)) {
+            console.error('Invalid shadowRootElement argument: has a parentElement');
+            return;
+        }
+
+        this.#container = shadowRootElement;
+    }
+
+    /**
+     *  @param {string} tag The tag of the HTMLElement type to check for 
+     *  @returns {boolean} Whether or not the tag is applied to the current selection
+     */
+    checkTag(tag) {
+        const localName = tag.toLowerCase();
+        const selection = getSelection();
+
+        if (selection.isCollapsed)
+            return !!this.#findMatchingParent(selection.anchorNode, localName);
+        else
+            return this.#checkRanges(localName, this.getRanges(selection));
+    }
+
+    /**
+     * 
+     * @param {Selection} selection 
+     * @param {string} tag 
+     * @param {Object.<string, string>} attributes 
+     */
+    formatSelection(selection, tag, attributes = {}) {
+        this.#toggleAllRanges(selection, tag.toLowerCase(), attributes, true);
+    }
+
+    /**
+     * @param {Selection} selection  
+     * @returns {Range[]}
+     */
+    getRanges(selection) {
+        const ranges = [];
+        
+        for (let i = 0; i < selection.rangeCount; i++)
+            ranges.push(selection.getRangeAt(i));
+
+        return ranges;
+    }
+
+    /**
+     * @param {Selection} selection 
+     * @return {boolean}
+     */
+    isInsideAWord({ anchorNode, anchorOffset }) {
+        const textContent = anchorNode.textContent;
+
+        return anchorNode.nodeType === Node.TEXT_NODE
+            && anchorOffset !== 0
+            && anchorOffset !== textContent.length
+            && textContent[anchorOffset] !== ' '
+            && textContent[anchorOffset-1] !== ' ';
+    }
+
+    /**
+     * @param {Selection} selection  
+     * @param {number} originalOffset
+     */
+    selectWord(selection) {
+        if (!selection.isCollapsed)
+            return console.error('Trying to select a word with a non-collapsed selection');
+
+        selection.modify('extend', 'backward', 'word');
+        const offset = selection.toString().length;
+        selection.collapseToStart();
+        selection.modify('extend', 'forward', 'word');
+        return offset;
+    }
+
+    /** @param {HTMLElement} subContainer  */
+    setSubContainer(subContainer) {
+        this.#subContainer = subContainer;
+    }
+
+    /** @param {string} tag The tag of the HTMLElement type that is to be removed or applied */
+    toggleTag(tag) {
+        const localName = tag.toLowerCase();
+        const selection = getSelection();
+        
+        if (selection.isCollapsed)
+            this.#toggleAtPosition(selection, localName);
+        else
+            this.#toggleAllRanges(selection, localName);
+    }
+    
+    /**
+     * @param {string} localName 
+     * @param {Range[]} ranges 
+     * @returns {boolean} Whether all ranges are entirely enclosed with the provided tag type
+     */
+    #checkRanges(localName, ranges) {
+        for (const range of ranges) {
+            const commonAncestor = range.commonAncestorContainer;
+
+            if (commonAncestor.nodeType === Node.TEXT_NODE) {
+                if (this.#findMatchingParent(commonAncestor.parentElement, localName))
+                    continue;
+
+                return false;
+            }
+
+            if (this.#findMatchingParent(commonAncestor, localName))
+                continue;
+
+            if (this.#findTextNodeBy(range.cloneContents(),
+                textNode => textNode.textContent.trim() && !this.#findMatchingParent(textNode.parentElement, localName))
+            )
+                return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param {Range} range 
+     * @param {string} localName 
+     * @param {Node} endNode 
+     * @param {number} endOffset 
+     */
+    #escapeTag(range, localName, endNode, endOffset) {
+        const container = this.#subContainer || this.#container;
+
+        const afterRange = document.createRange();
+        afterRange.setStart(endNode, endOffset);
+        afterRange.setEnd(container, container.childNodes.length);
+        const afterContents = afterRange.extractContents();
+
+        range.setEnd(container, container.childNodes.length);
+        this.#reformatRange(range, localName, 'remove');
+
+        container.append(afterContents);
+    }
+
+    /**
+     * @param {HTMLElement} element 
+     * @param {string} localName 
+     * @returns {HTMLElement|null}
+     */
+    #findMatchingParent(element, localName) {
+        while (element && element.localName !== localName) {
+            element = element.parentElement;
+        }
+
+        return element;
+    }
+
+    /**
+     * @param {HTMLElement} parentElement 
+     * @param {number} [offset=0] Character offset determining which text node is correct
+     * @returns {[Text|null, number]}
+     */
+    #findTextChild(parentElement, offset = 0) {
+        for (const child of parentElement.childNodes) {
+            if (child.nodeType === Node.TEXT_NODE) {
+                if (offset <= child.textContent.length)
+                    return [ child, offset ];
+
+                offset -= child.textContent.length;
+            }
+
+            const [ descendant, newOffset ] = this.#findTextChild(child, offset);
+
+            if (descendant)
+                return [ descendant, newOffset ];
+
+            offset = newOffset;
+        }
+
+        return [ null, offset ];
+    }
+
+    /**
+     * @param {HTMLElement|DocumentFragment} parentElement 
+     * @param {(textNode: Text) => boolean} conditionCallback 
+     * @returns {Text|null}
+     */
+    #findTextNodeBy(parentElement, conditionCallback) {
+        for (const child of parentElement.childNodes) {
+            if (child.nodeType === Node.TEXT_NODE && conditionCallback(child))
+                return child;
+
+            const descendant = this.#findTextNodeBy(child, conditionCallback);
+
+            if (descendant)
+                return descendant;
+        }
+
+        return null;
+    }
+
+    /**
+     * @param {Selection} selection 
+     * @param {string} localName 
+     */
+    #formatWord(selection, localName) {
+        const selectionOffset = this.selectWord(selection);
+        const range = selection.getRangeAt(0);
+        const newElement = this.#reformatRange(range, localName, 'replace');
+
+        const [ foundNode, foundOffset ] = this.#findTextChild(newElement, selectionOffset);
+
+        selection.setPosition(foundNode, foundOffset);
+    }
+
+    /**
+     * @param {Range} range 
+     * @param {string} localName 
+     * @param {'replace'|'remove'} formattingMode 
+     * @returns {HTMLElement|null} Returns the new HTMLElement if formattingMode is 'replace'
+     */
+    #reformatRange(range, localName, formattingMode) {
+        const contents = range.extractContents();
+        contents.querySelectorAll(localName)
+            .forEach(match => match.replaceWith(...match.childNodes));
+        contents.normalize();
+
+        if (formattingMode === 'remove') {
+            range.insertNode(contents);
+            return null;
+        }
+
+        const newElement = document.createElement(localName);
+        newElement.append(contents);
+        range.insertNode(newElement);
+
+        return newElement;
+    }
+
+    /**
+     * @param {Selection} selection 
+     * @param {string} localName 
+     */
+    #toggleAtPosition(selection, localName) {
+        const { anchorNode, anchorOffset } = selection;
+        const parentMatch = this.#findMatchingParent(anchorNode, localName);
+        const isInsideAWord = this.isInsideAWord(selection);
+
+        if (parentMatch) {
+            if (isInsideAWord) {
+                this.#unformatWord(selection, localName);
+                return;
+            }
+
+            const range = selection.getRangeAt(0);
+            this.#escapeTag(range, localName, anchorNode, anchorOffset);
+            return;
+        }
+
+        if (isInsideAWord) {
+            this.#formatWord(selection, localName);
+            return;
+        }
+
+        const element = document.createElement(localName);
+        const range = selection.getRangeAt(0);
+        range.insertNode(element);
+        selection.setPosition(element, 0);
+    }
+
+    /**
+     * @param {Selection} selection 
+     * @param {string} localName 
+     * @param {Object.<string, string>} attributes 
+     * @param {boolean} [force] 
+     * @returns 
+     */
+    #toggleAllRanges(selection, localName, attributes = {}, force) {
+        const ranges = this.getRanges(selection).reverse();
+        const doFormat = force ?? !this.#checkRanges(localName, ranges);
+
+        if (doFormat) {
+            for (const range of ranges) {
+                const element = this.#reformatRange(range, localName, 'replace');
+                
+                for (const attribute in attributes)
+                    element.setAttribute(attribute, attributes[attribute]);
+
+                if (element instanceof HTMLAnchorElement && element.dataset.href)
+                    element.addEventListener('keydown', event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        
+                        if (event.key === 'Enter' && ModifierKeys.inEvent(event, ModifierKeys.CTRL))
+                            window.open(element.dataset.href, '_blank');
+                    });
+            }
+            return;
+        }
+
+        for (const range of ranges) {
+            const ancestor = (range.commonAncestorContainer instanceof HTMLElement)
+                ? range.commonAncestorContainer
+                : range.commonAncestorContainer.parentElement;
+
+            if (ancestor.querySelector(localName))
+                this.#reformatRange(range, localName, 'remove');
+            
+            if (this.#findMatchingParent(ancestor, localName))
+                this.#escapeTag(range, localName, range.endContainer, range.endOffset);
+        }
+    }
+
+    /**
+     * @param {Selection} selection 
+     * @param {string} localName 
+     */
+    #unformatWord(selection, localName) {
+        const originalOffset = this.selectWord(selection);
+        const range = selection.getRangeAt(0)
+        this.#escapeTag(range, localName, selection.focusNode, selection.focusOffset);
+        selection.collapseToStart();
+        for (let i = 0; i < originalOffset; i++)
+            selection.modify('move', 'forward', 'character');
+    }
+}
+
+
+/* IMPORT: /js/custom-elements/content-editor/content-toolbar-element.js */
+
+
+
+/* IMPORT: /js/custom-elements/content-editor/content-container-element.js */
+
+
+
+/* IMPORT: /js/framework/custom-elements/content-editable.js */
+
+
+
+class ContentContainerElement extends HTMLElement {
+    /** @type {boolean} */ #isSetup = false;
+    /** @type {HTMLHeadingElement} */ #heading = null;
+    /** @type {2|3|4|5|6} */ #headingLevel = 0;
+
+    get hasHeading() { return !!this.#heading; }
+
+    get headingLevel() { return this.#headingLevel; }
+
+    /** @type {'row'|'column'} */
+    get contentDirection() { return this.dataset.contentDirection || 'column'; }
+    set contentDirection(val) { this.dataset.contentDirection = (val === 'row') ? 'row' : 'column'; }
+
+    constructor() { super(); }
+
+    connectedCallback() {
+        this.setAttribute('tabindex', '0');
+    }
+
+    disconnectedCallback() {}
+
+    decreaseHeadingLevel() {
+        this.#headingLevel--;
+
+        if (this.#heading)
+            this.#addOrReplaceHeading();
+    }
+
+    increaseHeadingLevel() {
+        this.#headingLevel++;
+
+        if (this.#heading)
+            this.#addOrReplaceHeading();
+    }
+
+    removeHeading() {
+        if (!this.#heading)
+            return;
+
+        this.#headingLevel--;
+        /** @type {NodeListOf<ContentContainerElement>} */
+        const descendants = this.querySelectorAll(customElements.getName(ContentContainerElement));
+        descendants.forEach(container => container.decreaseHeadingLevel());
+
+        this.#heading.remove();
+        this.#heading = null;
+    }
+
+    setHeading() {
+        if (!this.#isValidHeadingLevel())
+            return console.error(`Cannot add heading while at invalid heading level (${this.#headingLevel})`);
+
+        if (!this.#heading) {
+            this.#headingLevel++;
+            /** @type {NodeListOf<ContentContainerElement>} */
+            const descendants = this.querySelectorAll(customElements.getName(ContentContainerElement));
+            descendants.forEach(container => container.increaseHeadingLevel());
+        }
+
+        this.#addOrReplaceHeading();
+    }
+
+    toggleContentDirection() {
+        this.contentDirection = (this.contentDirection === 'row')
+            ? 'column'
+            : 'row';
+
+        return this.contentDirection;
+    }
+
+    #addOrReplaceHeading() {
+        const newHeading = this.#isValidHeadingLevel()
+            ? document.createElement(`h${this.#headingLevel}`)
+            : document.createElement('content-invalid-heading');
+        newHeading.textContent = this.#heading?.textContent;
+        this.#heading?.remove();
+        this.#heading = newHeading;
+        this.prepend(newHeading);
+
+
+        newHeading.addEventListener('click', () => {
+            if (!newHeading.isContentEditable)
+                newHeading.contentEditable = ContentEditable.PLAINTEXT_ONLY;
+        });
+
+        newHeading.addEventListener('keypress', () => {
+            if (!newHeading.isContentEditable)
+                newHeading.contentEditable = ContentEditable.PLAINTEXT_ONLY;
+        });
+
+        newHeading.addEventListener('keydown', event => {
+            event.stopPropagation();
+
+            if (event.key === 'Enter' || event.key === 'Return')
+                event.preventDefault();
+        });
+
+        newHeading.addEventListener('paste', event => {
+            event.preventDefault();
+
+            if (!newHeading.isContentEditable)
+                return;
+
+            const pasteText = event.clipboardData.getData('text').replaceAll("\n", ' ');
+            const selection = getSelection();
+
+            if (!newHeading.contains(selection.anchorNode) || !newHeading.contains(selection.focusNode)) {
+                newHeading.textContent += pasteText;
+                selection.setPosition(newHeading, newHeading.childNodes.length);
+                return;
+            }
+
+            selection.deleteFromDocument();
+            selection.getRangeAt(0).insertNode(document.createTextNode(pasteText));
+            selection.collapseToEnd();
+        });
+
+        newHeading.addEventListener('blur', () => {
+            if (!newHeading.textContent.trim())
+                this.removeHeading();
+
+            newHeading.contentEditable = ContentEditable.INHERIT;
+        });
+
+        newHeading.tabIndex = 0;
+        newHeading.contentEditable = ContentEditable.PLAINTEXT_ONLY;
+        newHeading.focus();
+    }
+
+    /** @param {number} headingLevel  */
+    setup(headingLevel) {
+        if (this.#isSetup) {
+            console.error('Cannot setup ContentContainerElement more than once');
+            return;
+        }
+        this.#isSetup = true;
+
+        this.#headingLevel = Math.floor(Number(headingLevel));
+        if (!this.#isValidHeadingLevel())
+            this.#headingLevel = 0;
+    }
+
+    #isValidHeadingLevel() {
+        return Number.isInteger(this.#headingLevel)
+            && this.#headingLevel >= 2
+            && this.#headingLevel <= 6;
+    }
+}
+
+customElements.define('content-container', ContentContainerElement);
+
+
+/* IMPORT: /js/utilities/svg.utility.js */
+
+
+
+class ContentToolbarElement extends HTMLElement {
+    /** @type {ShadowRoot} */ #shadowRoot;
+    /** @type {HTMLButtonElement} */ #btnContainer;
+    /** @type {HTMLButtonElement} */ #btnDirection;
+    /** @type {HTMLButtonElement} */ #btnDivider;
+    /** @type {HTMLButtonElement[]} */ #btnHeadings;
+    /** @type {HTMLButtonElement} */ #btnListOrdered;
+    /** @type {HTMLButtonElement} */ #btnListUnordered;
+    /** @type {HTMLButtonElement} */ #btnRemove;
+    /** @type {HTMLButtonElement} */ #btnText;
+
+    constructor() { super(); }
+
+    connectedCallback() {
+        if (this.#shadowRoot) {
+            this.updateConfiguration();
+            return;
+        }
+
+        this.#shadowRoot = this.attachShadow({ mode: 'closed'});
+        
+        this.#btnContainer = this.#attachNewSvgButton({title: 'Add content box', symbolId: '#svg-add-box'});
+        this.#addClickEvent(this.#btnContainer, 'content-add');
+
+        this.#btnHeadings = [
+            this.#attachNewSvgButton({title: 'Add level 2 heading', symbolId: '#svg-heading-2'}),
+            this.#attachNewSvgButton({title: 'Add level 3 heading', symbolId: '#svg-heading-3'}),
+            this.#attachNewSvgButton({title: 'Add level 4 heading', symbolId: '#svg-heading-4'}),
+            this.#attachNewSvgButton({title: 'Add level 5 heading', symbolId: '#svg-heading-5'}),
+            this.#attachNewSvgButton({title: 'Add level 6 heading', symbolId: '#svg-heading-6'})
+        ];
+
+        this.#btnHeadings.forEach(btn => this.#addClickEvent(btn, 'content-heading'));
+
+        this.#btnText = this.#attachNewSvgButton({title: 'Add text', symbolId: '#svg-text-snippet'});
+        this.#addClickEvent(this.#btnText, 'content-text');
+
+        this.#btnListUnordered = this.#attachNewSvgButton({title: 'Add a bullet list', symbolId: '#svg-list-unordered' });
+        this.#addClickEvent(this.#btnListUnordered, 'content-list', () => 'unordered');
+        this.#btnListOrdered = this.#attachNewSvgButton({title: 'Add a numbered list', symbolId: '#svg-list-ordered'});
+        this.#addClickEvent(this.#btnListOrdered, 'content-list', () => 'ordered');
+
+        this.#btnDirection = this.#attachNewSvgButton(
+            {title: 'Change content to side-by-side', symbolId: '#svg-content-columns'},
+            {title: 'Change content to above-and-below', symbolId: '#svg-content-rows'}
+        );
+        this.#btnDirection.addEventListener('click', () => {
+            if (!(this.parentElement instanceof ContentContainerElement))
+                return;
+
+            const newMode = this.parentElement.toggleContentDirection();
+            this.#updateBtnDirection(newMode === 'row');
+        });
+
+        this.#btnRemove = this.#attachNewSvgButton({title: 'Remove content box', symbolId: '#svg-delete'});
+        this.#addClickEvent(this.#btnRemove, 'content-remove');
+
+        this.#btnDivider = this.#attachNewSvgButton({title: 'Content divider', symbolId: '#svg-page-break'});
+        this.#addClickEvent(this.#btnDivider, 'content-divide');
+
+        const css = new CSSStyleSheet();
+
+        css.replaceSync(`
+            :host {
+                display: block flex;
+                width: fit-content;
+                height: fit-content;
+                padding: var(--size-s);
+                gap: var(--size-xs);
+            }
+
+            [hidden] {
+                display: none;
+            }
+
+            :focus-visible,
+            :-moz-focusring {
+                --_focus-color: var(--clr-primary-dark);
+                outline: var(--_focus-width) var(--_focus-style) var(--_focus-color);
+            }
+
+            button {
+                display: inline flex;
+                flex-direction: row;
+                justify-content: center;
+                align-items: center;
+                cursor: pointer;
+
+                &.active .inactive-content,
+                &:not(.active) .active-content {
+                    display: none;
+                }
+            }
+        `);
+        this.#shadowRoot.adoptedStyleSheets.push(css);
+        this.updateConfiguration();
+    }
+
+    disconnectedCallback() {}
+
+    updateConfiguration() {
+        /** @type {ContentEditorComponent|ContentContainerElement} */
+        const parent = this.parentElement;
+        const inContainer = parent instanceof ContentContainerElement;
+
+        this.#btnHeadings.forEach((btn, index) => {
+            btn.hidden = !inContainer
+                || parent.hasHeading
+                || this !== this.parentElement.firstChild
+                || parent.headingLevel !== index + 1;
+        });
+        this.#btnDirection.hidden = !inContainer;
+        this.#btnRemove.hidden = !inContainer;
+        this.#btnDivider.hidden = inContainer;
+
+        if (inContainer)
+            this.#updateBtnDirection(parent.contentDirection === 'row');
+    }
+
+    /**
+     * @param {HTMLButtonElement} button 
+     * @param {string} eventName 
+     * @param {() => any} [detail] Returns the value that goes into the detail property
+     */
+    #addClickEvent(button, eventName, detail = null) {
+        button.addEventListener('click', () =>
+            this.dispatchEvent(new CustomEvent(eventName, {
+                bubbles: true,
+                detail: detail?.call(this)
+            }))
+        );
+    }
+
+    /**
+     * @param {{title: string, symbolId: string}} defaultState
+     * @param {{title: string, symbolId: string}} activeState
+     * @returns {HTMLButtonElement}
+     */
+    #attachNewSvgButton(defaultState, activeState = null) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = defaultState.title;
+        button.ariaLabel = defaultState.title;
+
+        const defaultSvg = SVG.fromSymbol(defaultState.symbolId);
+        const svgs = [ defaultSvg ];
+
+        if (activeState?.title && activeState?.symbolId) {
+            const activeSvg = SVG.fromSymbol(activeState.symbolId);
+
+            if (activeSvg) {
+                svgs.push(activeSvg);
+                defaultSvg.classList.add('inactive-content');
+                activeSvg.classList.add('active-content');
+            }
+
+            button.dataset.titleActive = activeState.title;
+            button.dataset.titleInactive = defaultState.title;
+        }
+
+        button.append(...svgs);
+        this.#shadowRoot.append(button);
+        return button;
+    }
+
+    /** @param {boolean} active  */
+    #updateBtnDirection(active) {
+        this.#btnDirection.classList.toggle('active', active);
+
+        const newTitle = active
+            ? this.#btnDirection.dataset.titleActive
+            : this.#btnDirection.dataset.titleInactive;
+        this.#btnDirection.title = newTitle;
+        this.#btnDirection.ariaLabel = newTitle;
+    }
+}
+
+customElements.define('content-toolbar', ContentToolbarElement);
+
+
+/* IMPORT: /js/utilities/modifier-keys.utility.js */
+
+
+
+
+/* IMPORT: /js/utilities/svg.utility.js */
+
+
+
+
+/* IMPORT: /js/utilities/string.utility.js */
+
+/**
+ * Returns an identical string with the first character changed to uppercase
+ * @param {string} text 
+ * @returns {string}
+ */
+function firstCharToLowerCase(text) {
+    return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+/**
+ * Returns an identical string with the first character changed to uppercase
+ * @param {string} text 
+ * @returns {string}
+ */
+function firstCharToUpperCase(text) {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * @param {string} text 
+ * @param {'pascal' | 'snake' | 'kebab'} oldCase 
+ * @returns {string}
+ */
+function toCamelCase(text, oldCase) {
+    switch (oldCase) {
+        case 'kebab':
+            return text.toLowerCase().replaceAll(/\-([a-z])/g, (_, char) => char.toUpperCase());
+
+        case 'pascal':
+            return firstCharToLowerCase(text);
+
+        case 'snake':
+            return text.toLowerCase().replaceAll(/\_([a-z])/g, (_, char) => char.toUpperCase());
+
+        default:
+            throw new Error('Invalid old case type argument');
+    }
+}
+
+
+/* IMPORT: /js/components/modal-popup-component.js */
+
+
+
+class ContentEditable extends HTMLElement {
+    static INHERIT = Object.freeze('inherit');
+    static TRUE = Object.freeze('true');
+    static FALSE = Object.freeze('false');
+    static PLAINTEXT_ONLY = Object.freeze('plaintext-only');
+
+    #clipboard;
+    /** @type {HTMLElement} */ #content;
+    /** @type {HTMLElement} */ #editable;
+    #formatter;
+    #placeholderStyleSheet;
+    #shadowRoot;
+
+    #toolbar;
+    /** @type {Object.<string, HTMLButtonElement>} */ #tagButtons = {};
+    /** @type {HTMLButtonElement} */ #linkButton;
+
+    #blurDisabled = false;
+    #allowedContentTypes;
+    #subContentType;
+    /** @type {string[]} */ #validInlineTags = [];
+
+    /** The localName of the content element */
+    get contentType() { return this.#content.localName; }
+
+    /**
+     * @param {string[]} contentTypes Allowed types (localNames) of the content element
+     * @param  {string|null} [subContentType] One or more children of this type are needed in the content element
+     */
+    constructor(contentTypes, subContentType = null) {
+        super();
+        this.#handleKeyboardCommands = this.#handleKeyboardCommands.bind(this);
+        this.#handleSelectionChange = this.#handleSelectionChange.bind(this);
+
+        this.#allowedContentTypes = [...contentTypes];
+        this.#subContentType = subContentType || null;
+
+        this.#shadowRoot = this.attachShadow({ mode: 'closed' });
+        this.setType(contentTypes[0]);
+        this.#shadowRoot.append(this.#content);
+
+        this.#formatter = new ContentTextFormatter(this.#content);
+        this.#clipboard = new ContentClipboardManager(this.#content, this.#validInlineTags);
+
+        this.#toolbar = document.createElement('editable-toolbar');
+        this.#shadowRoot.append(this.#toolbar);
+        this.#setupToolbar();
+
+        this._addCSS(`
+            :focus-visible,
+            :-moz-focusring {
+                --_focus-color: var(--clr-primary-dark);
+                outline: var(--_focus-width) var(--_focus-style) var(--_focus-color);
+            }
+
+            :host {
+                cursor: default;
+            }
+
+            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`} {
+                cursor: pointer;
+
+                &[contenteditable="true"],
+                &[contenteditable="plaintext-only"] {
+                    cursor: text;
+                }
+            }
+
+            editable-toolbar {
+                display: none;
+                width: fit-content;
+                height: fit-content;
+                padding: var(--size-s);
+                gap: var(--size-xs);
+            }
+
+            editable-toolbar:focus-within,
+            :is(${this.#allowedContentTypes.join(', ')}):focus-within + editable-toolbar {
+                display: block flex;
+            }
+
+            button {
+                display: inline flex;
+                flex-direction: row;
+                justify-content: center;
+                align-items: center;
+                cursor: pointer;
+
+                &.active {
+                    background-color: var(--clr-primary);
+                }
+
+                &.active .inactive-content,
+                &:not(.active) .active-content {
+                    display: none;
+                }
+            }
+        `);
+
+        this.#placeholderStyleSheet = new CSSStyleSheet();
+        this.#shadowRoot.adoptedStyleSheets.push(this.#placeholderStyleSheet);
+    }
+
+    /** @param {DocumentFragment|null} fragment  */
+    appendDocumentFragment(fragment) {
+        if (!fragment)
+            return;
+
+        if (!(fragment instanceof DocumentFragment))
+            return console.error('Parameter fragment is not a document fragment');
+
+        this.#content.append(fragment);
+    }
+
+    /**
+     * @param {boolean} toEnd 
+     * @param {number} offset 
+     */
+    focusWithin(toEnd = true, offset = 0) {
+        this.#focusWithin(this.#content, { toEnd, offset });
+    }
+
+    /**
+     * @param {string} regular 
+     * @param {string} focused 
+     */
+    setPlaceholderText(regular, focused) {
+        this.#placeholderStyleSheet.replaceSync(`
+            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`} {
+                &:empty,
+                &:has(> :only-child:empty) {
+                    &::after {
+                        content: '${regular}';
+                        opacity: 0.5;
+                        pointer-events: none;
+                    }
+                    &:focus::after {
+                        content: '${focused}';
+                    }
+                }
+            }
+        `);
+
+        this.ariaLabel = focused || regular || null;
+    }
+
+    /**
+     * @param {string} contentType The type (localName) of the content element
+     */
+    setType(contentType) {
+        if (contentType.toLowerCase() === this.#content?.localName)
+            return;
+
+        if (!this.#allowedContentTypes.includes(contentType))
+            return;
+
+        const content = document.createElement(contentType);
+        content.tabIndex = 0;
+
+        content.addEventListener('click', event => {
+            if (!this.#subContentType)
+                return this.#activate();
+            
+            const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
+
+            if (childTarget !== this.#editable)
+                this.#focusWithin(childTarget);
+        });
+
+        content.addEventListener('keypress', event => {
+            event.stopPropagation();
+
+            if (!this.#subContentType)    
+                return this.#activate();
+            
+            const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
+            
+            if (childTarget !== this.#editable)
+                this.#focusWithin(childTarget);
+        });
+
+        this.addEventListener('blur', event => {
+            event.stopPropagation();
+            if (this.#blurDisabled)
+                return;
+
+            this.#deactivate();
+        });
+
+        if (this.#content?.childNodes.length)
+            content.append(...this.#content.childNodes);
+        else if (this.#subContentType)
+            content.append(document.createElement(this.#subContentType));
+
+        this.#content?.replaceWith(content);
+        this.#content = content;
+    }
+
+    /** @param {string[]} validInlineTags  */
+    setValidInlineTags(validInlineTags) {
+        this.#validInlineTags = [...validInlineTags];
+        this.#clipboard.setValidInlineTags(validInlineTags);
+    }
+
+    /** @param {string} css */
+    _addCSS(css) {
+        const stylesheet = new CSSStyleSheet();
+        stylesheet.replaceSync(css);
+        this.#shadowRoot.adoptedStyleSheets.push(stylesheet);
+    }
+
+    /** @param {HTMLElement} [element=null]  */
+    #activate(element = null) {
+        const newEditable = element ?? (
+            this.#subContentType
+                ? this.#content.firstChild
+                : this.#content
+        );
+
+        if (newEditable.contentEditable === ContentEditable.TRUE)
+            return;
+
+        this.#deactivate();
+        this.#editable = newEditable;
+        newEditable.contentEditable = ContentEditable.TRUE;
+        
+        if (!newEditable.firstChild)
+            newEditable.append(document.createTextNode(''));
+        
+        const subContainer = this.#subContentType ? newEditable : null;
+        this.#clipboard.setSubContainer(subContainer);
+        this.#formatter.setSubContainer(subContainer);
+        
+        document.addEventListener('selectionchange', this.#handleSelectionChange);
+        newEditable.addEventListener('keydown', this.#handleKeyboardCommands);
+    }
+
+    /**
+     * @param {{title: string, symbolId: string}} defaultState
+     * @param {{title: string, symbolId: string}} activeState
+     * @returns {HTMLButtonElement}
+     */
+    #attachNewSvgButton(defaultState, activeState = null) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = defaultState.title;
+        button.ariaLabel = defaultState.title;
+
+        const defaultSvg = SVG.fromSymbol(defaultState.symbolId)
+        const svgs = [ defaultSvg ];
+
+        if (activeState?.title && activeState?.symbolId) {
+            const activeSvg = SVG.fromSymbol(activeState.symbolId);
+
+            if (activeSvg) {
+                svgs.push(activeSvg);
+                defaultSvg.classList.add('inactive-content');
+                activeSvg.classList.add('active-content');
+            }
+
+            button.dataset.titleActive = activeState.title;
+            button.dataset.titleInactive = defaultState.title;
+        }
+
+        button.append(...svgs);
+        this.#toolbar.append(button);
+        return button;
+    }
+
+    #deactivate() {
+        const editable = this.#editable;
+
+        if (!editable)
+            return;
+
+        this.#editable = null;
+
+        if (editable.contentEditable === ContentEditable.INHERIT)
+            return;
+
+        if (!editable.textContent.trim()) {
+            editable.remove();
+
+            if (!this.#content?.textContent.trim())
+                this.remove();
+            return;
+        }
+
+        editable.contentEditable = ContentEditable.INHERIT;
+        editable.querySelectorAll('*').forEach(element => {
+            if (!element)
+                return;
+
+            if (!element.textContent.length && this.#isNonVoidElement(element)) {
+                element.remove();
+                return;
+            }
+
+            element.querySelectorAll(element.localName)
+                .forEach(match => match.replaceWith(...match.childNodes));
+
+            while (element.localName === element.nextElementSibling?.localName) {
+                const inbetweeners = [];
+                let searchNode = element.nextSibling;
+
+                while (searchNode.nodeType === Node.TEXT_NODE) {
+                    inbetweeners.push(searchNode);
+                    searchNode = searchNode.nextSibling;
+                }
+
+                if (inbetweeners.some(text => text.textContent.trim()))
+                    break;
+
+                element.append(...inbetweeners);
+                element.append(...element.nextElementSibling.childNodes);
+                element.nextElementSibling.remove();
+            }
+        });
+        editable.normalize();
+        document.removeEventListener('selectionchange', this.#handleSelectionChange);
+        editable.removeEventListener('keydown', this.#handleKeyboardCommands);
+    }
+
+    /**
+     * @param {'new'|'previous'|'next'} type 
+     * @param {DocumentFragment} [contents=null] 
+     */
+    #dispatchEditableEvent(contents = null) {
+        this.dispatchEvent(new CustomEvent(this.localName, {
+            bubbles: true,
+            detail: { after: true, contents: contents }
+        }));
+    }
+
+    /**
+     * @param {HTMLElement} element 
+     * @param {{ toEnd: boolean, offset: number }} positionData 
+     */
+    #focusWithin(element, positionData) {
+        if (element === this.#content) {
+            if (this.#subContentType)
+                element = element.firstElementChild;
+        }
+        else if (element.localName !== this.#subContentType)
+            return console.error('#focusWithin() called with an invalid element');
+
+        this.#activate(element);
+        element.focus();
+
+        if (!positionData)
+            return;
+
+        const selection = getSelection();
+
+        if (positionData.toEnd)
+            selection.setPosition(
+                element.lastChild,
+                element.lastChild?.childNodes?.length
+                    || element.lastChild?.textContent.length
+            );
+        else
+            selection.setPosition(element.firstChild, 0);
+
+        selection.modify('move', 'backward', 'lineboundary');
+        for (let i = 0; i < positionData.offset; i++)
+            selection.modify('move', 'forward', 'character');
+    }
+
+    /** @param {KeyboardEvent} event  */
+    #handleKeyboardCommands = (event) => {
+        const eventModifiers = ModifierKeys.eventKeys(event);
+
+        switch (eventModifiers) {
+            case ModifierKeys.NONE:
+                switch (event.key) {
+                    case 'Enter':
+                    case 'Return':
+                        this.#interceptParagraphBreak(event);
+                        break;
+
+                    case 'ArrowUp':
+                    case 'ArrowDown':
+                        this.#interceptVerticalArrowMovement(event);
+                        break;
+                }
+                break;
+
+            case ModifierKeys.CTRL:
+                const lowerKey = event.key.toLowerCase();
+
+                switch (lowerKey) {
+                    case 'b':
+                    case 'i':
+                    case 'u':
+                        event.preventDefault();
+                        event.stopPropagation();
+                        this.#formatter.toggleTag(lowerKey);
+                        break;
+
+                    default:
+                        return;
+                }
+                break;
+        }
+    }
+
+    #handleSelectionChange = () => {
+        for (const tag in this.#tagButtons) {
+            this.#tagButtons[tag].classList.toggle('active',
+                this.#formatter.checkTag(tag)
+            );
+        }
+    }
+
+    /**
+     * @param {KeyboardEvent} event 
+     */
+    #interceptParagraphBreak(event) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const selection = getSelection();
+        const ranges = selection.getComposedRanges()
+            .map((_, index) => selection.getRangeAt(index))
+            .reverse();
+
+        const editable = this.#editable;
+
+        const action = this.#subContentType
+            ? (fragment) => {
+                const newElement = document.createElement(this.#subContentType);
+                newElement.append(fragment);
+                editable.after(newElement);
+                this.#focusWithin(newElement);
+            }
+            : (fragment) => {
+                this.#dispatchEditableEvent(fragment);
+            }
+
+        for (const range of ranges) {
+            if (!range.collapsed)
+                range.deleteContents();
+
+            range.setEnd(editable, editable.childNodes.length);
+            action(range.extractContents());
+        }
+    }
+
+    /** @param {KeyboardEvent} event */
+    #interceptVerticalArrowMovement(event) {
+        const neighborAnchor = this.#subContentType
+            ? this.#editable
+            : this;
+
+        const previousSibling = (neighborAnchor.previousElementSibling instanceof ContentToolbarElement)
+            ? neighborAnchor.previousElementSibling.previousElementSibling
+            : neighborAnchor.previousElementSibling;
+        const nextSibling = (neighborAnchor.nextElementSibling instanceof ContentToolbarElement)
+            ? neighborAnchor.nextElementSibling.nextElementSibling
+            : neighborAnchor.nextElementSibling;
+        
+        const toEnd = event.key === 'ArrowUp';
+        const [edge, target] = toEnd
+            ? ['top', previousSibling]
+            : ['bottom', nextSibling];
+
+        if (!target || target.localName !== neighborAnchor.localName)
+            return;
+
+        const selection = getSelection();
+        const caretBlockPosition = selection.getRangeAt(0).getBoundingClientRect()[edge];
+        const elementPosition = this.#editable.getBoundingClientRect()[edge];
+
+        const capEdge = firstCharToUpperCase(edge);
+        const style = getComputedStyle(this.#editable);
+        const margin = style[`margin${capEdge}`];
+        const borderWidth = style[`border${capEdge}Width`];
+        const padding = style[`padding${capEdge}`];
+
+        const expectedDifference = [ margin, borderWidth, padding ]
+            .map(p => Number(p.split('px')[0]))
+            .reduce((accumulator, value) => accumulator + value, 0);
+        const result = caretBlockPosition - (elementPosition + expectedDifference);
+
+        const quarterLine = Number(style['lineHeight'].split('px')[0]) * 0.25;
+
+        if (Math.abs(result) > quarterLine)
+            return;
+
+        event.preventDefault();
+
+        selection.modify('extend', 'backward', 'lineboundary');
+        const offset = selection.toString().length;
+
+        if (target instanceof ContentEditable)
+            target.focusWithin(toEnd, offset);
+        else
+            this.#focusWithin(target, { toEnd, offset });
+    }
+
+    /** 
+     * @param {HTMLElement} element
+     * @param {string} element.localName  */
+    #isNonVoidElement({localName}) {
+        return document.createElement(localName).outerHTML.includes('</');
+    }
+
+    #setupToolbar() {
+        /*
+            TODO:
+            - Separated categories for either formatting the text or modifying the block element
+            - Dropdown that lets you choose between the different content types
+        */
+
+        const tagButtons = this.#tagButtons;
+
+        tagButtons['b'] = this.#attachNewSvgButton({title: 'Bold (Ctrl + B)', symbolId: '#svg-text-bold'});
+        tagButtons['b'].addEventListener('click', () => this.#formatter.toggleTag('b'));
+
+        tagButtons['i'] = this.#attachNewSvgButton({title: 'Italics (Ctrl + I)', symbolId: '#svg-text-italics'});
+        tagButtons['i'].addEventListener('click', () => this.#formatter.toggleTag('i'));
+
+        tagButtons['u'] = this.#attachNewSvgButton({title: 'Underline (Ctrl + U)', symbolId: '#svg-text-underline'})
+        tagButtons['u'].addEventListener('click', () => this.#formatter.toggleTag('u'));
+
+        tagButtons['s'] = this.#attachNewSvgButton({title: 'Strikethrough', symbolId: '#svg-text-strikethrough'})
+        tagButtons['s'].addEventListener('click', () => this.#formatter.toggleTag('s'));
+
+        const linkName = customElements.getName(ContentLinkElement);
+        this.#linkButton = this.#attachNewSvgButton(
+            {title: 'Add link', symbolId: '#svg-link-add'},
+            {title: 'Remove link', symbolId: '#svg-link-remove'}
+        );
+        this.#linkButton.addEventListener('click', () => {
+            if (!this.#editable.textContent.trim())
+                return;
+
+            if (this.#linkButton.classList.contains('active')) {
+                this.#formatter.toggleTag(linkName);
+                return;
+            }
+
+            const selection = getSelection();
+            let savedRange = null;
+
+            if (selection.isCollapsed && this.#formatter.isInsideAWord(selection)) {
+                savedRange = selection.getRangeAt(0);
+                this.#formatter.selectWord(selection);
+            }
+
+            if (!selection.toString().trim())
+                return;
+
+            const ranges = this.#formatter.getRanges(selection);
+
+            this.#blurDisabled = true;
+            modalPopupComponent.create({
+                title: 'Add link',
+                inputs: [
+                    { type: 'url', labelText: 'Link:', name: 'url' },
+                    { type: 'text', labelText: 'Title:', name: 'title' }
+                ],
+                buttons: [
+                    { type: 'primary', text: 'Add', callbackFn: (inputData) => {
+                        selection.removeAllRanges();
+                        for (const range of ranges)
+                            selection.addRange(range);
+
+                        this.#formatter.formatSelection(selection, linkName, {
+                            'data-href': inputData.get('url').toString(),
+                            'data-title': inputData.get('title').toString(),
+                            'data-aria-label': inputData.get('title').toString()
+                        });
+                        this.#blurDisabled = false;
+                    } },
+                    { type: 'default', text: 'Cancel', noValidation: true, callbackFn: (_) => {
+                        selection.removeAllRanges();
+                        selection.addRange(savedRange);
+                        this.#blurDisabled = false;
+                    } }
+                ]
+            });
+        });
+
+        this.#content.addEventListener('content-link', /** @param {CustomEvent<boolean>} event */
+            event => {
+                event.stopPropagation();
+                this.#linkButton.disabled = event.detail;
+            }
+        );
+
+        this.#attachNewSvgButton({title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'})
+            .addEventListener('click', () => this.#clipboard.cut());
+        this.#attachNewSvgButton({title: 'Copy (Ctrl + C)', symbolId: '#svg-content-copy'})
+            .addEventListener('click', () => this.#clipboard.copy());
+        this.#attachNewSvgButton({title: 'Paste (Ctrl + V)\nShift click: paste unformatted (Ctrl + Shift + V)', symbolId: '#svg-content-paste'})
+            .addEventListener('click', () => this.#clipboard.paste());
+    }
+}
+
 /* Constants */
 
 
@@ -2578,2041 +4620,6 @@ const userApiService = new UserApiService();
 /* IMPORT: /js/custom-elements/content-editor/content-container-element.js */
 
 
-
-/* IMPORT: /js/framework/custom-elements/content-editable.js */
-
-
-
-/* IMPORT: /js/utilities/content-clipboard-manager.js */
-
-class ContentClipboardManager {
-    /** @type {HTMLElement} */ #container;
-    /** @type {HTMLElement} */ #subContainer = null;
-    /** @type {string[]} */ #validInlineTags = [];
-
-    /**
-     * @param {HTMLElement} container 
-     * @param {string[]} validInlineTags 
-     */
-    constructor(container, validInlineTags) {
-        this.#pasteEvent = this.#pasteEvent.bind(this);
-
-        this.#container = container;
-
-        if (validInlineTags)
-            this.#validInlineTags = [...validInlineTags];
-
-        this.#container.addEventListener('paste', this.#pasteEvent);
-    }
-
-    async copy() { await this.#copyToClipboard(); }
-
-    async cut() { await this.#copyToClipboard({deleteSelection: true}); }
-
-    async paste() {
-        const [data, contentType] = await this.#findClipboardText('text/html', 'text/plain');
-
-        if (!data) return;
-
-        this.#pasteToSelection(data, contentType);
-    }
-
-    /** @param {HTMLElement} subContainer  */
-    setSubContainer(subContainer) {
-        this.#subContainer = subContainer;
-    }
-
-    /** @param {string[]} newInlineTags  */
-    setValidInlineTags(newInlineTags) {
-        this.#validInlineTags = [...newInlineTags];
-    }
-
-    /**
-     * @param {string} html 
-     * @returns {string}
-     */
-    #cleanUp(html) {
-        const container = document.createElement('div');
-        container.innerHTML = html;
-
-        const elements = container.querySelectorAll('*');
-
-        for (const element of elements) {
-            const isValid = this.#validInlineTags.includes(element.localName);
-
-            if (!isValid) {
-                element.replaceWith(...element.childNodes);
-                continue;
-            }
-
-            for (const attribute of element.attributes) {
-                element.removeAttributeNode(attribute);
-            }
-        }
-
-        return container.innerHTML;
-    }
-
-    /**
-     * @param {object} options 
-     * @param {boolean} options.deleteSelection
-     */
-    async #copyToClipboard(options) {
-        const selection = getSelection();
-
-        if (selection.isCollapsed)
-            return;
-
-        try {
-            const validRanges = selection.getComposedRanges()
-                .map((_, index) => selection.getRangeAt(index))
-                .filter(range => (this.#subContainer || this.#container).contains(range.commonAncestorContainer));
-
-            const selectedContents = validRanges.map(range => {
-                let contents = range.cloneContents();
-                
-                let element = range.commonAncestorContainer;
-                if (element.nodeType === Node.TEXT_NODE)
-                    element = element.parentElement;
-
-                while (element && element !== (this.#subContainer || this.#container)) {
-                    const newElement = document.createElement(element.localName);
-                    newElement.append(contents);
-                    contents = newElement;
-                    element = element.parentElement;
-                }
-
-                return contents;
-            });
-
-            if (options?.deleteSelection)
-                validRanges.forEach(range => range.deleteContents());
-
-            if (!selectedContents.length)
-                return;
-
-            const [text, html] = this.#getTextAndHTML(selectedContents);
-
-            const clipboardItem = new ClipboardItem({
-                'text/plain': new Blob([text], { type: 'text/plain' }),
-                'text/html': new Blob([html], { type: 'text/html' })
-            });
-
-            await navigator.clipboard.write([clipboardItem]);
-        }
-        catch (_) {
-            if (options?.deleteSelection) {
-                document.execCommand('cut');
-                console.error('Fell back to execCommand cut functionality');
-                return;
-            }
-
-            document.execCommand('copy');
-            console.error('Fell back to execCommand copy functionality');
-        }
-    }
-
-    /**
-     * @typedef {'text/html'|'text/plain'} ContentType
-     * @param  {...ContentType} wantedContentTypes 
-     * @returns {Promise<[string, ContentType]|null[]>}
-     */
-    async #findClipboardText(...wantedContentTypes) {
-        const content = await navigator.clipboard.read();
-
-        for (const type of wantedContentTypes) {
-            const item = content.find(i => i.types.includes(type));
-
-            if (item) {
-                const blob = await item.getType(type);
-                return [await blob.text(), type];
-            }
-        }
-        
-        return [null];
-    }
-
-    #pasteEvent = (event) => {
-        if (!(this.#subContainer || this.#container).isContentEditable)
-            return;
-
-        for (const type of ['text/html', 'text/plain']) {
-            const data = event.clipboardData.getData(type);
-
-            if (data) {
-                event.preventDefault();
-                event.stopPropagation();
-                this.#pasteToSelection(data, type);
-                return;
-            }
-        }
-    }
-
-    /**
-     * @param {string} data 
-     * @param {ContentType} type 
-     */
-    #pasteToSelection(data, type) {
-        const selection = getSelection();
-
-        try {
-            const validRanges = selection.getComposedRanges()
-                .map((_, index) => selection.getRangeAt(index))
-                .filter(range => (this.#subContainer || this.#container).contains(range.commonAncestorContainer));
-
-            data = this.#cleanUp(data);
-
-            switch (type) {
-                case 'text/html':
-                    for (const range of validRanges) {
-                        range.deleteContents();
-                        range.insertNode(range.createContextualFragment(data));
-                        range.collapse();
-                    }
-                    break;
-
-                case 'text/plain':
-                    for (const range of validRanges) {
-                        range.deleteContents();
-                        range.insertNode(document.createTextNode(data));
-                        range.collapse();
-                    }
-                    break;
-            }
-        }
-        catch (_) {
-            document.execCommand('paste');
-            console.error('Fell back to execCommand paste functionality');
-        }
-    }
-
-    /**
-     * @param  {Node[]} nodes 
-     * @returns {[text: string, html: string]}
-     */
-    #getTextAndHTML(nodes) {
-        const container = document.createElement('div');
-        container.append(...nodes);
-        return [ container.innerText, container.innerHTML ];
-    }
-}
-
-
-/* IMPORT: /js/custom-elements/content-editor/content-link-element.js */
-
-
-
-/* IMPORT: /js/utilities/modifier-keys.utility.js */
-
-class ModifierKeys {
-    /** @type {0b0} */ static NONE = Object.freeze(0b0);
-    /** @type {0b1} */ static SHIFT = Object.freeze(0b1);
-    /** @type {0b10} */ static CTRL = Object.freeze(0b10);
-    /** @type {0b100} */ static ALT = Object.freeze(0b100);
-    /** @type {0b1000} */ static META = Object.freeze(0b1000);
-
-    /**
-     * @param {KeyboardEvent} event 
-     * @returns {number} 
-     */
-    static eventKeys(event) {
-        return (event.shiftKey * ModifierKeys.SHIFT)
-            + (event.ctrlKey * ModifierKeys.CTRL)
-            + (event.altKey * ModifierKeys.ALT)
-            + (event.metaKey * ModifierKeys.META);
-    }
-
-    /**
-     * @param {KeyboardEvent|PointerEvent} event 
-     * @param {number} modifiers 
-     * @returns {boolean}
-     */
-    static inEvent(event, modifiers) {
-        return modifiers === ModifierKeys.eventKeys(event);
-    }
-}
-
-
-/* IMPORT: /js/components/modal-popup-component.js */
-
-class ModalPopupComponent extends HTMLElement {
-    /** @type {HTMLTemplateElement} */ #template;
-    /** @type {HTMLButtonElement[]} */ #focusTargets = [];
-    /** @type {HTMLElement} */ #currentModal = null;
-    /** @type {HTMLFormElement} */ #currentForm = null;
-
-    constructor() {
-        super();
-        this.#keydownCapture = this.#keydownCapture.bind(this);
-    }
-
-    connectedCallback() {
-        this.#template = this.querySelector('template');
-    }
-
-    disconnectedCallback() {}
-
-    close() {
-        this.#currentModal.querySelector('dialog')?.close();
-        this.#currentModal.remove();
-        this.#currentModal = null;
-        this.#currentForm = null;
-        this.#focusTargets = [];
-        document.removeEventListener('keydown', this.#keydownCapture);
-        document.documentElement.classList.remove('disable-scrolling');
-    }
-
-    /**
-     * @param {object} param0
-     * @param {string|null} param0.title
-     * @param {string|null} param0.prompt
-     * @param {PopupInput[]} param0.inputs
-     * @param {PopupButton[]} param0.buttons
-     */
-    create({title, prompt, inputs = [], buttons = [{}]}) {
-        if (!this.#template) {
-            // TODO: Implement proper notification
-            console.error('No modal popup template found');
-            return;
-        }
-
-        /** @type {DocumentFragment} */
-        const clone = this.#template.content.cloneNode(true);
-        
-        this.#currentModal = clone.firstElementChild;
-
-        const dialog = this.#currentModal.querySelector('dialog');
-
-        const heading = dialog.querySelector('h1');
-        const body = dialog.querySelector('modal-body');
-        const form = body.querySelector('form');
-        const buttonList = dialog.querySelector('menu');
-
-        heading.textContent = title?.trim();
-        if (!heading.textContent)
-            heading.remove();
-
-        const bodyText = prompt?.trim();
-        if (bodyText) {
-            const div = document.createElement('div');
-            div.textContent = bodyText;
-            body.append(div);
-        }
-
-        if (!inputs?.length)
-            form.remove();
-        else
-            this.#currentForm = form;
-
-        for (const [index, input] of inputs.entries())
-            form.append(this.#createInputItem(input, index));
-
-        for (const button of buttons)
-            buttonList.append(this.#createButtonItem(button));
-
-        this.#focusTargets = [ dialog, ...form.querySelectorAll('input'), ...buttonList.querySelectorAll('button') ];
-
-        document.documentElement.classList.add('disable-scrolling');
-        document.addEventListener('keydown', this.#keydownCapture);
-        this.append(clone);
-        dialog.focus();
-    }
-
-    /**
-     * @param {PopupButton} param0
-     * @returns {HTMLLIElement}
-     */
-    #createButtonItem({text, type, noValidation, callbackFn}) {
-        const listItem = document.createElement('li');
-        const button = document.createElement('button');
-        listItem.append(button);
-
-        button.type = 'button';
-
-        if (callbackFn && typeof callbackFn !== 'function') {
-            button.textContent = '[Error]';
-            button.classList.add('btn-warn');
-            return listItem;
-        }
-
-        button.textContent = text?.trim();
-        button.textContent ||= 'Cancel';
-        
-        switch (type) {
-            case 'warn':
-                button.classList.add('btn-warn');
-                break;
-
-            case 'primary':
-                button.classList.add('btn-primary');
-                break;
-
-            case 'default':
-            default:
-                button.classList.add('btn-secondary');
-                break;
-        }
-
-        button.addEventListener('click', () => {
-            if (!noValidation && this.#currentForm && !this.#currentForm.checkValidity()) {
-                return;
-            }
-
-            if (this.#currentForm)
-                callbackFn?.call(this, new FormData(this.#currentForm));
-            else
-                callbackFn?.call(this);
-
-            this.close();
-        });
-
-        return listItem;
-    }
-
-    /**
-     * @param {PopupInput} param0
-     * @param {number} index 
-     * @returns {HTMLDivElement}
-     */
-    #createInputItem({type, name, labelText, value, checked, optional}, index) {
-        const div = document.createElement('div');
-
-        if (!type || !name || !labelText) {
-            console.error('Missing values in createInputItem argument');
-            div.textContent = 'Error';
-            return div;
-        }
-
-        const label = document.createElement('label');
-        const input = document.createElement('input');
-        const text = document.createTextNode(labelText.trim());
-
-        input.type = type;
-        input.name = name;
-        input.required = !optional;
-        input.id = `modal-popup-input-${index}`;
-        label.htmlFor = input.id;
-        
-        if (value)
-            input.value = value.trim();
-
-        switch (type) {
-            case 'checkbox':
-            case 'radio':
-                input.checked = !!checked;
-                label.append(input, text);
-                break;
-
-            default:
-                input.placeholder = input.required ? 'Required' : 'Optional';
-                label.append(text, input);
-                break;
-        }
-
-        div.append(label);
-        return div;
-    }
-
-    /**
-     * @param {KeyboardEvent} event 
-     * @param {boolean} event.shiftKey
-     */
-    #focusTrap({ shiftKey }) {
-        if (!this.#focusTargets?.length)
-            return;
-
-        if (this.#focusTargets.length === 1) {
-            this.#focusTargets[0].focus();
-            return;
-        }
-
-        const activeIndex = this.#focusTargets.indexOf(document.activeElement);
-
-        if (shiftKey) {
-            if (activeIndex < 1) {
-                this.#focusTargets.at(-1).focus();
-                return;
-            }
-
-            this.#focusTargets.at(activeIndex-1).focus();
-            return;
-        }
-
-        if (activeIndex === this.#focusTargets.length - 1) {
-            this.#focusTargets[0].focus();
-            return;
-        }
-
-        this.#focusTargets[activeIndex + 1].focus();
-        return;
-    }
-
-    /** @param {KeyboardEvent} event */
-    #keydownCapture = (event) => {
-        switch (event.key) {
-            case 'Tab':
-                event.preventDefault();
-                this.#focusTrap(event);
-                return;
-
-            case 'Escape':
-                event.preventDefault();
-                this.close();
-                return;
-        }
-    }
-}
-
-customElements.define('modal-popup-component', ModalPopupComponent);
-
-/** @type {ModalPopupComponent} */
-const modalPopupComponent = document.querySelector('modal-popup-component');
-
-/**
- * @typedef PopupInput
- * @type {object}
- * @property {'text'|'url'|'radio'|'checkbox'} type
- * @property {string} name
- * @property {string} labelText
- * @property {string} [value]
- * @property {boolean} [checked]
- * @property {boolean} [optional]
- */
-
-/**
- * @typedef PopupButton
- * @type {object}
- * @property {string} [text]
- * @property {'default'|'primary'|'warn'} [type]
- * @property {boolean} [noValidation]
- * @property {(inputData?: FormData) => void} [callbackFn]
- */
-
-
-/* IMPORT: /js/utilities/svg.utility.js */
-
-class SVG {
-    /**
-     * 
-     * @param {string} symbolId 
-     * @param {string} [width='2em'] 
-     * @param {string} [height='2em'] 
-     * @returns {SVGSVGElement|null}
-     */
-    static fromSymbol(symbolId, width = '2em', height = '2em') {
-        /** @type {SVGSymbolElement} */
-        const symbol = document.querySelector(
-            symbolId[0] === '#' ? symbolId : `#${symbolId}`
-        );
-
-        if (!(symbol instanceof SVGSymbolElement))
-            return null;
-
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-
-        for (const {localName, value} of symbol.attributes)
-            localName !== 'id' && svg.setAttribute(localName, value);
-
-        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        width && svg.setAttribute('width', width);
-        height && svg.setAttribute('height', height);
-
-        svg.innerHTML = symbol.innerHTML;
-
-        return svg;
-    }
-}
-
-class ContentLinkElement extends HTMLElement {
-    #shadowroot;
-    #content;
-    #iconWrapper;
-    #textWrapper;
-
-    constructor() {
-        super();
-        this.#onIconClick = this.#onIconClick.bind(this);
-        this.#onTextBlur = this.#onTextBlur.bind(this);
-        this.#onClick = this.#onClick.bind(this);
-
-        this.#shadowroot = this.attachShadow({mode: 'closed'});
-        this.#content = document.createElement('span');
-        this.#content.contentEditable = 'false';
-        this.#content.classList.add('content');
-        this.#iconWrapper = document.createElement('span');
-        this.#iconWrapper.classList.add('svg');
-        this.#iconWrapper.append(SVG.fromSymbol('#svg-link', '1em', '1em'))
-        this.#textWrapper = document.createElement('span');
-        this.#textWrapper.classList.add('text');
-        this.#content.append(this.#iconWrapper, this.#textWrapper);
-        this.#shadowroot.append(this.#content);
-
-        this.#iconWrapper.addEventListener('click', this.#onIconClick);
-        this.addEventListener('click', this.#onClick);
-        this.#textWrapper.addEventListener('blur', this.#onTextBlur);
-        // TODO: keypress and keydown event listeners
-
-        const stylesheet = new CSSStyleSheet();
-        stylesheet.replaceSync(`
-            :host {
-                display: inline;
-                font-size: inherit;
-                cursor: pointer;
-                user-select: none;
-            }
-            
-            .content {
-                display: inline flex;
-                transition: padding 0.1s;
-            }
-            .content:hover { padding-inline-end: 0.5em; }
-
-            .svg {
-                overflow: hidden;
-                width: 0;
-                opacity: 0;
-                transition-property: width, opacity;
-                transition-duration: 0.1s, 0.25s;
-            }
-            .content:hover .svg {
-                width: 1em;
-                opacity: 1;
-            }
-
-            .text[contenteditable] {
-                cursor: text;
-            }
-        `);
-        this.#shadowroot.adoptedStyleSheets.push(stylesheet);
-    }
-
-    connectedCallback() {
-        this.tabIndex = 0;
-        this.#iconWrapper.title = 'Click to edit link properties. Ctrl + click to open hyperlink.'
-        this.#textWrapper.title = 'Click to edit link text. Ctrl + click to open hyperlink.';
-        this.#textWrapper.ariaLabel = this.#textWrapper.title;
-        this.#textWrapper.replaceChildren(...this.cloneNode(true).childNodes);
-    }
-
-    disconnectedCallback() {}
-
-    /** @param {PointerEvent} event  */
-    #onIconClick = (event) => {
-        event.stopPropagation();
-
-        const eventKeys = ModifierKeys.eventKeys(event);
-
-        switch (eventKeys) {
-            case ModifierKeys.CTRL:
-                try {
-                    window.open(this.dataset.href, '_blank');
-                }
-                catch (err) {
-                    // Mark element as erroneous
-                }
-                break;
-
-            case ModifierKeys.NONE:
-                modalPopupComponent.create({
-                    title: 'Edit link',
-                    inputs: [
-                        { type: 'text', labelText: 'Text:', name: 'text', value: this.#textWrapper.innerHTML }, // content-text element?
-                        { type: 'url', labelText: 'Link:', name: 'url', value: this.dataset.href },
-                        { type: 'text', labelText: 'Title:', name: 'title', value: this.dataset.title }
-                    ],
-                    buttons: [
-                        { type: 'warn', text: 'Remove', noValidation: true, callbackFn: () => {
-
-                        } },
-                        { type: 'primary', text: 'Save', callbackFn: (formData) => { // When there are text inputs, one button must be the "press enter" option
-
-                        } },
-                        { type: 'default', text: 'Cancel', noValidation: true } // Option to specify this as the "click outside" option
-                    ]
-                });
-                break;
-        }
-
-    }
-
-    /** @param {FocusEvent} event  */
-    #onTextBlur = () => {
-        this.dispatchEvent(new CustomEvent('content-link', {
-            bubbles: true,
-            detail: false
-        }));
-
-        if (!this.#textWrapper.textContent.trim())
-            this.remove();
-
-        this.replaceChildren(...this.#textWrapper.cloneNode(true).childNodes);
-
-        this.#textWrapper.contentEditable = 'inherit';
-    }
-
-    /** @param {PointerEvent} event  */
-    #onClick = (event) => {
-        event.stopPropagation();
-
-        const eventKeys = ModifierKeys.eventKeys(event);
-
-        switch (eventKeys) {
-            case ModifierKeys.CTRL:
-                try {
-                    window.open(this.dataset.href, '_blank');
-                }
-                catch (err) {
-                    // Mark element as erroneous
-                }
-                break;
-
-            case ModifierKeys.NONE:
-                if (this.#textWrapper.contentEditable === 'true')
-                    return;
-
-                this.dispatchEvent(new CustomEvent('content-link', {
-                    bubbles: true,
-                    detail: true
-                }));
-                this.#textWrapper.contentEditable = 'true';
-                this.#textWrapper.focus();
-                break;
-        }
-    }
-}
-
-customElements.define('content-link', ContentLinkElement);
-
-
-/* IMPORT: /js/utilities/content-text-formatter.js */
-
-class ContentTextFormatter {
-    /** @type {HTMLElement} */ #container;
-    /** @type {HTMLElement} */ #subContainer = null;
-
-    /** @param {HTMLElement} shadowRootElement HTMLElement in the root of a shadow DOM */
-    constructor(shadowRootElement) {
-        if (!(shadowRootElement.getRootNode() instanceof ShadowRoot)) {
-            console.error('Invalid shadowRootElement argument: has a parentElement');
-            return;
-        }
-
-        this.#container = shadowRootElement;
-    }
-
-    /**
-     *  @param {string} tag The tag of the HTMLElement type to check for 
-     *  @returns {boolean} Whether or not the tag is applied to the current selection
-     */
-    checkTag(tag) {
-        const localName = tag.toLowerCase();
-        const selection = getSelection();
-
-        if (selection.isCollapsed)
-            return !!this.#findMatchingParent(selection.anchorNode, localName);
-        else
-            return this.#checkRanges(localName, this.getRanges(selection));
-    }
-
-    /**
-     * 
-     * @param {Selection} selection 
-     * @param {string} tag 
-     * @param {Object.<string, string>} attributes 
-     */
-    formatSelection(selection, tag, attributes = {}) {
-        this.#toggleAllRanges(selection, tag.toLowerCase(), attributes, true);
-    }
-
-    /**
-     * @param {Selection} selection  
-     * @returns {Range[]}
-     */
-    getRanges(selection) {
-        const ranges = [];
-        
-        for (let i = 0; i < selection.rangeCount; i++)
-            ranges.push(selection.getRangeAt(i));
-
-        return ranges;
-    }
-
-    /**
-     * @param {Selection} selection 
-     * @return {boolean}
-     */
-    isInsideAWord({ anchorNode, anchorOffset }) {
-        const textContent = anchorNode.textContent;
-
-        return anchorNode.nodeType === Node.TEXT_NODE
-            && anchorOffset !== 0
-            && anchorOffset !== textContent.length
-            && textContent[anchorOffset] !== ' '
-            && textContent[anchorOffset-1] !== ' ';
-    }
-
-    /**
-     * @param {Selection} selection  
-     * @param {number} originalOffset
-     */
-    selectWord(selection) {
-        if (!selection.isCollapsed)
-            return console.error('Trying to select a word with a non-collapsed selection');
-
-        selection.modify('extend', 'backward', 'word');
-        const offset = selection.toString().length;
-        selection.collapseToStart();
-        selection.modify('extend', 'forward', 'word');
-        return offset;
-    }
-
-    /** @param {HTMLElement} subContainer  */
-    setSubContainer(subContainer) {
-        this.#subContainer = subContainer;
-    }
-
-    /** @param {string} tag The tag of the HTMLElement type that is to be removed or applied */
-    toggleTag(tag) {
-        const localName = tag.toLowerCase();
-        const selection = getSelection();
-        
-        if (selection.isCollapsed)
-            this.#toggleAtPosition(selection, localName);
-        else
-            this.#toggleAllRanges(selection, localName);
-    }
-    
-    /**
-     * @param {string} localName 
-     * @param {Range[]} ranges 
-     * @returns {boolean} Whether all ranges are entirely enclosed with the provided tag type
-     */
-    #checkRanges(localName, ranges) {
-        for (const range of ranges) {
-            const commonAncestor = range.commonAncestorContainer;
-
-            if (commonAncestor.nodeType === Node.TEXT_NODE) {
-                if (this.#findMatchingParent(commonAncestor.parentElement, localName))
-                    continue;
-
-                return false;
-            }
-
-            if (this.#findMatchingParent(commonAncestor, localName))
-                continue;
-
-            if (this.#findTextNodeBy(range.cloneContents(),
-                textNode => textNode.textContent.trim() && !this.#findMatchingParent(textNode.parentElement, localName))
-            )
-                return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * @param {Range} range 
-     * @param {string} localName 
-     * @param {Node} endNode 
-     * @param {number} endOffset 
-     */
-    #escapeTag(range, localName, endNode, endOffset) {
-        const container = this.#subContainer || this.#container;
-
-        const afterRange = document.createRange();
-        afterRange.setStart(endNode, endOffset);
-        afterRange.setEnd(container, container.childNodes.length);
-        const afterContents = afterRange.extractContents();
-
-        range.setEnd(container, container.childNodes.length);
-        this.#reformatRange(range, localName, 'remove');
-
-        container.append(afterContents);
-    }
-
-    /**
-     * @param {HTMLElement} element 
-     * @param {string} localName 
-     * @returns {HTMLElement|null}
-     */
-    #findMatchingParent(element, localName) {
-        while (element && element.localName !== localName) {
-            element = element.parentElement;
-        }
-
-        return element;
-    }
-
-    /**
-     * @param {HTMLElement} parentElement 
-     * @param {number} [offset=0] Character offset determining which text node is correct
-     * @returns {[Text|null, number]}
-     */
-    #findTextChild(parentElement, offset = 0) {
-        for (const child of parentElement.childNodes) {
-            if (child.nodeType === Node.TEXT_NODE) {
-                if (offset <= child.textContent.length)
-                    return [ child, offset ];
-
-                offset -= child.textContent.length;
-            }
-
-            const [ descendant, newOffset ] = this.#findTextChild(child, offset);
-
-            if (descendant)
-                return [ descendant, newOffset ];
-
-            offset = newOffset;
-        }
-
-        return [ null, offset ];
-    }
-
-    /**
-     * @param {HTMLElement|DocumentFragment} parentElement 
-     * @param {(textNode: Text) => boolean} conditionCallback 
-     * @returns {Text|null}
-     */
-    #findTextNodeBy(parentElement, conditionCallback) {
-        for (const child of parentElement.childNodes) {
-            if (child.nodeType === Node.TEXT_NODE && conditionCallback(child))
-                return child;
-
-            const descendant = this.#findTextNodeBy(child, conditionCallback);
-
-            if (descendant)
-                return descendant;
-        }
-
-        return null;
-    }
-
-    /**
-     * @param {Selection} selection 
-     * @param {string} localName 
-     */
-    #formatWord(selection, localName) {
-        const selectionOffset = this.selectWord(selection);
-        const range = selection.getRangeAt(0);
-        const newElement = this.#reformatRange(range, localName, 'replace');
-
-        const [ foundNode, foundOffset ] = this.#findTextChild(newElement, selectionOffset);
-
-        selection.setPosition(foundNode, foundOffset);
-    }
-
-    /**
-     * @param {Range} range 
-     * @param {string} localName 
-     * @param {'replace'|'remove'} formattingMode 
-     * @returns {HTMLElement|null} Returns the new HTMLElement if formattingMode is 'replace'
-     */
-    #reformatRange(range, localName, formattingMode) {
-        const contents = range.extractContents();
-        contents.querySelectorAll(localName)
-            .forEach(match => match.replaceWith(...match.childNodes));
-        contents.normalize();
-
-        if (formattingMode === 'remove') {
-            range.insertNode(contents);
-            return null;
-        }
-
-        const newElement = document.createElement(localName);
-        newElement.append(contents);
-        range.insertNode(newElement);
-
-        return newElement;
-    }
-
-    /**
-     * @param {Selection} selection 
-     * @param {string} localName 
-     */
-    #toggleAtPosition(selection, localName) {
-        const { anchorNode, anchorOffset } = selection;
-        const parentMatch = this.#findMatchingParent(anchorNode, localName);
-        const isInsideAWord = this.isInsideAWord(selection);
-
-        if (parentMatch) {
-            if (isInsideAWord) {
-                this.#unformatWord(selection, localName);
-                return;
-            }
-
-            const range = selection.getRangeAt(0);
-            this.#escapeTag(range, localName, anchorNode, anchorOffset);
-            return;
-        }
-
-        if (isInsideAWord) {
-            this.#formatWord(selection, localName);
-            return;
-        }
-
-        const element = document.createElement(localName);
-        const range = selection.getRangeAt(0);
-        range.insertNode(element);
-        selection.setPosition(element, 0);
-    }
-
-    /**
-     * @param {Selection} selection 
-     * @param {string} localName 
-     * @param {Object.<string, string>} attributes 
-     * @param {boolean} [force] 
-     * @returns 
-     */
-    #toggleAllRanges(selection, localName, attributes = {}, force) {
-        const ranges = this.getRanges(selection).reverse();
-        const doFormat = force ?? !this.#checkRanges(localName, ranges);
-
-        if (doFormat) {
-            for (const range of ranges) {
-                const element = this.#reformatRange(range, localName, 'replace');
-                
-                for (const attribute in attributes)
-                    element.setAttribute(attribute, attributes[attribute]);
-
-                if (element instanceof HTMLAnchorElement && element.dataset.href)
-                    element.addEventListener('keydown', event => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        
-                        if (event.key === 'Enter' && ModifierKeys.inEvent(event, ModifierKeys.CTRL))
-                            window.open(element.dataset.href, '_blank');
-                    });
-            }
-            return;
-        }
-
-        for (const range of ranges) {
-            const ancestor = (range.commonAncestorContainer instanceof HTMLElement)
-                ? range.commonAncestorContainer
-                : range.commonAncestorContainer.parentElement;
-
-            if (ancestor.querySelector(localName))
-                this.#reformatRange(range, localName, 'remove');
-            
-            if (this.#findMatchingParent(ancestor, localName))
-                this.#escapeTag(range, localName, range.endContainer, range.endOffset);
-        }
-    }
-
-    /**
-     * @param {Selection} selection 
-     * @param {string} localName 
-     */
-    #unformatWord(selection, localName) {
-        const originalOffset = this.selectWord(selection);
-        const range = selection.getRangeAt(0)
-        this.#escapeTag(range, localName, selection.focusNode, selection.focusOffset);
-        selection.collapseToStart();
-        for (let i = 0; i < originalOffset; i++)
-            selection.modify('move', 'forward', 'character');
-    }
-}
-
-
-/* IMPORT: /js/custom-elements/content-editor/content-toolbar-element.js */
-
-
-
-/* IMPORT: /js/custom-elements/content-editor/content-container-element.js */
-
-
-
-
-/* IMPORT: /js/utilities/svg.utility.js */
-
-
-
-class ContentToolbarElement extends HTMLElement {
-    /** @type {ShadowRoot} */ #shadowRoot;
-    /** @type {HTMLButtonElement} */ #btnContainer;
-    /** @type {HTMLButtonElement} */ #btnDirection;
-    /** @type {HTMLButtonElement} */ #btnDivider;
-    /** @type {HTMLButtonElement[]} */ #btnHeadings;
-    /** @type {HTMLButtonElement} */ #btnListOrdered;
-    /** @type {HTMLButtonElement} */ #btnListUnordered;
-    /** @type {HTMLButtonElement} */ #btnRemove;
-    /** @type {HTMLButtonElement} */ #btnText;
-
-    constructor() { super(); }
-
-    connectedCallback() {
-        if (this.#shadowRoot) {
-            this.updateConfiguration();
-            return;
-        }
-
-        this.#shadowRoot = this.attachShadow({ mode: 'closed'});
-        
-        this.#btnContainer = this.#attachNewSvgButton({title: 'Add content box', symbolId: '#svg-add-box'});
-        this.#addClickEvent(this.#btnContainer, 'content-add');
-
-        this.#btnHeadings = [
-            this.#attachNewSvgButton({title: 'Add level 2 heading', symbolId: '#svg-heading-2'}),
-            this.#attachNewSvgButton({title: 'Add level 3 heading', symbolId: '#svg-heading-3'}),
-            this.#attachNewSvgButton({title: 'Add level 4 heading', symbolId: '#svg-heading-4'}),
-            this.#attachNewSvgButton({title: 'Add level 5 heading', symbolId: '#svg-heading-5'}),
-            this.#attachNewSvgButton({title: 'Add level 6 heading', symbolId: '#svg-heading-6'})
-        ];
-
-        this.#btnHeadings.forEach(btn => this.#addClickEvent(btn, 'content-heading'));
-
-        this.#btnText = this.#attachNewSvgButton({title: 'Add text', symbolId: '#svg-text-snippet'});
-        this.#addClickEvent(this.#btnText, 'content-text');
-
-        this.#btnListUnordered = this.#attachNewSvgButton({title: 'Add a bullet list', symbolId: '#svg-list-unordered' });
-        this.#addClickEvent(this.#btnListUnordered, 'content-list', () => 'unordered');
-        this.#btnListOrdered = this.#attachNewSvgButton({title: 'Add a numbered list', symbolId: '#svg-list-ordered'});
-        this.#addClickEvent(this.#btnListOrdered, 'content-list', () => 'ordered');
-
-        this.#btnDirection = this.#attachNewSvgButton(
-            {title: 'Change content to side-by-side', symbolId: '#svg-content-columns'},
-            {title: 'Change content to above-and-below', symbolId: '#svg-content-rows'}
-        );
-        this.#btnDirection.addEventListener('click', () => {
-            if (!(this.parentElement instanceof ContentContainerElement))
-                return;
-
-            const newMode = this.parentElement.toggleContentDirection();
-            this.#updateBtnDirection(newMode === 'row');
-        });
-
-        this.#btnRemove = this.#attachNewSvgButton({title: 'Remove content box', symbolId: '#svg-delete'});
-        this.#addClickEvent(this.#btnRemove, 'content-remove');
-
-        this.#btnDivider = this.#attachNewSvgButton({title: 'Content divider', symbolId: '#svg-page-break'});
-        this.#addClickEvent(this.#btnDivider, 'content-divide');
-
-        const css = new CSSStyleSheet();
-
-        css.replaceSync(`
-            :host {
-                display: block flex;
-                width: fit-content;
-                height: fit-content;
-                padding: var(--size-s);
-                gap: var(--size-xs);
-            }
-
-            [hidden] {
-                display: none;
-            }
-
-            :focus-visible,
-            :-moz-focusring {
-                --_focus-color: var(--clr-primary-dark);
-                outline: var(--_focus-width) var(--_focus-style) var(--_focus-color);
-            }
-
-            button {
-                display: inline flex;
-                flex-direction: row;
-                justify-content: center;
-                align-items: center;
-                cursor: pointer;
-
-                &.active .inactive-content,
-                &:not(.active) .active-content {
-                    display: none;
-                }
-            }
-        `);
-        this.#shadowRoot.adoptedStyleSheets.push(css);
-        this.updateConfiguration();
-    }
-
-    disconnectedCallback() {}
-
-    updateConfiguration() {
-        /** @type {ContentEditorComponent|ContentContainerElement} */
-        const parent = this.parentElement;
-        const inContainer = parent instanceof ContentContainerElement;
-
-        this.#btnHeadings.forEach((btn, index) => {
-            btn.hidden = !inContainer
-                || parent.hasHeading
-                || this !== this.parentElement.firstChild
-                || parent.headingLevel !== index + 1;
-        });
-        this.#btnDirection.hidden = !inContainer;
-        this.#btnRemove.hidden = !inContainer;
-        this.#btnDivider.hidden = inContainer;
-
-        if (inContainer)
-            this.#updateBtnDirection(parent.contentDirection === 'row');
-    }
-
-    /**
-     * @param {HTMLButtonElement} button 
-     * @param {string} eventName 
-     * @param {() => any} [detail] Returns the value that goes into the detail property
-     */
-    #addClickEvent(button, eventName, detail = null) {
-        button.addEventListener('click', () =>
-            this.dispatchEvent(new CustomEvent(eventName, {
-                bubbles: true,
-                detail: detail?.call(this)
-            }))
-        );
-    }
-
-    /**
-     * @param {{title: string, symbolId: string}} defaultState
-     * @param {{title: string, symbolId: string}} activeState
-     * @returns {HTMLButtonElement}
-     */
-    #attachNewSvgButton(defaultState, activeState = null) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.title = defaultState.title;
-        button.ariaLabel = defaultState.title;
-
-        const defaultSvg = SVG.fromSymbol(defaultState.symbolId);
-        const svgs = [ defaultSvg ];
-
-        if (activeState?.title && activeState?.symbolId) {
-            const activeSvg = SVG.fromSymbol(activeState.symbolId);
-
-            if (activeSvg) {
-                svgs.push(activeSvg);
-                defaultSvg.classList.add('inactive-content');
-                activeSvg.classList.add('active-content');
-            }
-
-            button.dataset.titleActive = activeState.title;
-            button.dataset.titleInactive = defaultState.title;
-        }
-
-        button.append(...svgs);
-        this.#shadowRoot.append(button);
-        return button;
-    }
-
-    /** @param {boolean} active  */
-    #updateBtnDirection(active) {
-        this.#btnDirection.classList.toggle('active', active);
-
-        const newTitle = active
-            ? this.#btnDirection.dataset.titleActive
-            : this.#btnDirection.dataset.titleInactive;
-        this.#btnDirection.title = newTitle;
-        this.#btnDirection.ariaLabel = newTitle;
-    }
-}
-
-customElements.define('content-toolbar', ContentToolbarElement);
-
-
-/* IMPORT: /js/utilities/modifier-keys.utility.js */
-
-
-
-
-/* IMPORT: /js/utilities/svg.utility.js */
-
-
-
-
-/* IMPORT: /js/utilities/string.utility.js */
-
-/**
- * Returns an identical string with the first character changed to uppercase
- * @param {string} text 
- * @returns {string}
- */
-function firstCharToLowerCase(text) {
-    return text.charAt(0).toLowerCase() + text.slice(1);
-}
-
-/**
- * Returns an identical string with the first character changed to uppercase
- * @param {string} text 
- * @returns {string}
- */
-function firstCharToUpperCase(text) {
-    return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/**
- * @param {string} text 
- * @param {'pascal' | 'snake' | 'kebab'} oldCase 
- * @returns {string}
- */
-function toCamelCase(text, oldCase) {
-    switch (oldCase) {
-        case 'kebab':
-            return text.toLowerCase().replaceAll(/\-([a-z])/g, (_, char) => char.toUpperCase());
-
-        case 'pascal':
-            return firstCharToLowerCase(text);
-
-        case 'snake':
-            return text.toLowerCase().replaceAll(/\_([a-z])/g, (_, char) => char.toUpperCase());
-
-        default:
-            throw new Error('Invalid old case type argument');
-    }
-}
-
-
-/* IMPORT: /js/components/modal-popup-component.js */
-
-
-
-class ContentEditable extends HTMLElement {
-    static INHERIT = Object.freeze('inherit');
-    static TRUE = Object.freeze('true');
-    static FALSE = Object.freeze('false');
-    static PLAINTEXT_ONLY = Object.freeze('plaintext-only');
-
-    #clipboard;
-    /** @type {HTMLElement} */ #content;
-    /** @type {HTMLElement} */ #editable;
-    #formatter;
-    #placeholderStyleSheet;
-    #shadowRoot;
-
-    #toolbar;
-    /** @type {Object.<string, HTMLButtonElement>} */ #tagButtons = {};
-    /** @type {HTMLButtonElement} */ #linkButton;
-
-    #blurDisabled = false;
-    #allowedContentTypes;
-    #subContentType;
-    /** @type {string[]} */ #validInlineTags = [];
-
-    /** The localName of the content element */
-    get contentType() { return this.#content.localName; }
-
-    /**
-     * @param {string[]} contentTypes Allowed types (localNames) of the content element
-     * @param  {string|null} [subContentType] One or more children of this type are needed in the content element
-     */
-    constructor(contentTypes, subContentType = null) {
-        super();
-        this.#handleKeyboardCommands = this.#handleKeyboardCommands.bind(this);
-        this.#handleSelectionChange = this.#handleSelectionChange.bind(this);
-
-        this.#allowedContentTypes = [...contentTypes];
-        this.#subContentType = subContentType || null;
-
-        this.#shadowRoot = this.attachShadow({ mode: 'closed' });
-        this.setType(contentTypes[0]);
-        this.#shadowRoot.append(this.#content);
-
-        this.#formatter = new ContentTextFormatter(this.#content);
-        this.#clipboard = new ContentClipboardManager(this.#content, this.#validInlineTags);
-
-        this.#toolbar = document.createElement('editable-toolbar');
-        this.#shadowRoot.append(this.#toolbar);
-        this.#setupToolbar();
-
-        this._addCSS(`
-            :focus-visible,
-            :-moz-focusring {
-                --_focus-color: var(--clr-primary-dark);
-                outline: var(--_focus-width) var(--_focus-style) var(--_focus-color);
-            }
-
-            :host {
-                cursor: default;
-            }
-
-            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`} {
-                cursor: pointer;
-
-                &[contenteditable="true"],
-                &[contenteditable="plaintext-only"] {
-                    cursor: text;
-                }
-            }
-
-            editable-toolbar {
-                display: none;
-                width: fit-content;
-                height: fit-content;
-                padding: var(--size-s);
-                gap: var(--size-xs);
-            }
-
-            editable-toolbar:focus-within,
-            :is(${this.#allowedContentTypes.join(', ')}):focus-within + editable-toolbar {
-                display: block flex;
-            }
-
-            button {
-                display: inline flex;
-                flex-direction: row;
-                justify-content: center;
-                align-items: center;
-                cursor: pointer;
-
-                &.active {
-                    background-color: var(--clr-primary);
-                }
-
-                &.active .inactive-content,
-                &:not(.active) .active-content {
-                    display: none;
-                }
-            }
-        `);
-
-        this.#placeholderStyleSheet = new CSSStyleSheet();
-        this.#shadowRoot.adoptedStyleSheets.push(this.#placeholderStyleSheet);
-    }
-
-    /** @param {DocumentFragment|null} fragment  */
-    appendDocumentFragment(fragment) {
-        if (!fragment)
-            return;
-
-        if (!(fragment instanceof DocumentFragment))
-            return console.error('Parameter fragment is not a document fragment');
-
-        this.#content.append(fragment);
-    }
-
-    /**
-     * @param {boolean} toEnd 
-     * @param {number} offset 
-     */
-    focusWithin(toEnd = true, offset = 0) {
-        this.#focusWithin(this.#content, { toEnd, offset });
-    }
-
-    /**
-     * @param {string} regular 
-     * @param {string} focused 
-     */
-    setPlaceholderText(regular, focused) {
-        this.#placeholderStyleSheet.replaceSync(`
-            ${this.#subContentType || `:is(${this.#allowedContentTypes.join(', ')})`} {
-                &:empty,
-                &:has(> :only-child:empty) {
-                    &::after {
-                        content: '${regular}';
-                        opacity: 0.5;
-                        pointer-events: none;
-                    }
-                    &:focus::after {
-                        content: '${focused}';
-                    }
-                }
-            }
-        `);
-
-        this.ariaLabel = focused || regular || null;
-    }
-
-    /**
-     * @param {string} contentType The type (localName) of the content element
-     */
-    setType(contentType) {
-        if (contentType.toLowerCase() === this.#content?.localName)
-            return;
-
-        if (!this.#allowedContentTypes.includes(contentType))
-            return;
-
-        const content = document.createElement(contentType);
-        content.tabIndex = 0;
-
-        content.addEventListener('click', event => {
-            if (!this.#subContentType)
-                return this.#activate();
-            
-            const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
-
-            if (childTarget !== this.#editable)
-                this.#focusWithin(childTarget);
-        });
-
-        content.addEventListener('keypress', event => {
-            event.stopPropagation();
-
-            if (!this.#subContentType)    
-                return this.#activate();
-            
-            const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
-            
-            if (childTarget !== this.#editable)
-                this.#focusWithin(childTarget);
-        });
-
-        this.addEventListener('blur', event => {
-            event.stopPropagation();
-            if (this.#blurDisabled)
-                return;
-
-            this.#deactivate();
-        });
-
-        if (this.#content?.childNodes.length)
-            content.append(...this.#content.childNodes);
-        else if (this.#subContentType)
-            content.append(document.createElement(this.#subContentType));
-
-        this.#content?.replaceWith(content);
-        this.#content = content;
-    }
-
-    /** @param {string[]} validInlineTags  */
-    setValidInlineTags(validInlineTags) {
-        this.#validInlineTags = [...validInlineTags];
-        this.#clipboard.setValidInlineTags(validInlineTags);
-    }
-
-    /** @param {string} css */
-    _addCSS(css) {
-        const stylesheet = new CSSStyleSheet();
-        stylesheet.replaceSync(css);
-        this.#shadowRoot.adoptedStyleSheets.push(stylesheet);
-    }
-
-    /** @param {HTMLElement} [element=null]  */
-    #activate(element = null) {
-        const newEditable = element ?? (
-            this.#subContentType
-                ? this.#content.firstChild
-                : this.#content
-        );
-
-        if (newEditable.contentEditable === ContentEditable.TRUE)
-            return;
-
-        this.#deactivate();
-        this.#editable = newEditable;
-        newEditable.contentEditable = ContentEditable.TRUE;
-        
-        if (!newEditable.firstChild)
-            newEditable.append(document.createTextNode(''));
-        
-        const subContainer = this.#subContentType ? newEditable : null;
-        this.#clipboard.setSubContainer(subContainer);
-        this.#formatter.setSubContainer(subContainer);
-        
-        document.addEventListener('selectionchange', this.#handleSelectionChange);
-        newEditable.addEventListener('keydown', this.#handleKeyboardCommands);
-    }
-
-    /**
-     * @param {{title: string, symbolId: string}} defaultState
-     * @param {{title: string, symbolId: string}} activeState
-     * @returns {HTMLButtonElement}
-     */
-    #attachNewSvgButton(defaultState, activeState = null) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.title = defaultState.title;
-        button.ariaLabel = defaultState.title;
-
-        const defaultSvg = SVG.fromSymbol(defaultState.symbolId)
-        const svgs = [ defaultSvg ];
-
-        if (activeState?.title && activeState?.symbolId) {
-            const activeSvg = SVG.fromSymbol(activeState.symbolId);
-
-            if (activeSvg) {
-                svgs.push(activeSvg);
-                defaultSvg.classList.add('inactive-content');
-                activeSvg.classList.add('active-content');
-            }
-
-            button.dataset.titleActive = activeState.title;
-            button.dataset.titleInactive = defaultState.title;
-        }
-
-        button.append(...svgs);
-        this.#toolbar.append(button);
-        return button;
-    }
-
-    #deactivate() {
-        const editable = this.#editable;
-
-        if (!editable)
-            return;
-
-        this.#editable = null;
-
-        if (editable.contentEditable === ContentEditable.INHERIT)
-            return;
-
-        if (!editable.textContent.trim()) {
-            editable.remove();
-
-            if (!this.#content?.textContent.trim())
-                this.remove();
-            return;
-        }
-
-        editable.contentEditable = ContentEditable.INHERIT;
-        editable.querySelectorAll('*').forEach(element => {
-            if (!element)
-                return;
-
-            if (!element.textContent.length && this.#isNonVoidElement(element)) {
-                element.remove();
-                return;
-            }
-
-            element.querySelectorAll(element.localName)
-                .forEach(match => match.replaceWith(...match.childNodes));
-
-            while (element.localName === element.nextElementSibling?.localName) {
-                const inbetweeners = [];
-                let searchNode = element.nextSibling;
-
-                while (searchNode.nodeType === Node.TEXT_NODE) {
-                    inbetweeners.push(searchNode);
-                    searchNode = searchNode.nextSibling;
-                }
-
-                if (inbetweeners.some(text => text.textContent.trim()))
-                    break;
-
-                element.append(...inbetweeners);
-                element.append(...element.nextElementSibling.childNodes);
-                element.nextElementSibling.remove();
-            }
-        });
-        editable.normalize();
-        document.removeEventListener('selectionchange', this.#handleSelectionChange);
-        editable.removeEventListener('keydown', this.#handleKeyboardCommands);
-    }
-
-    /**
-     * @param {'new'|'previous'|'next'} type 
-     * @param {DocumentFragment} [contents=null] 
-     */
-    #dispatchEditableEvent(contents = null) {
-        this.dispatchEvent(new CustomEvent(this.localName, {
-            bubbles: true,
-            detail: { after: true, contents: contents }
-        }));
-    }
-
-    /**
-     * @param {HTMLElement} element 
-     * @param {{ toEnd: boolean, offset: number }} positionData 
-     */
-    #focusWithin(element, positionData) {
-        if (element === this.#content) {
-            if (this.#subContentType)
-                element = element.firstElementChild;
-        }
-        else if (element.localName !== this.#subContentType)
-            return console.error('#focusWithin() called with an invalid element');
-
-        this.#activate(element);
-        element.focus();
-
-        if (!positionData)
-            return;
-
-        const selection = getSelection();
-
-        if (positionData.toEnd)
-            selection.setPosition(
-                element.lastChild,
-                element.lastChild?.childNodes?.length
-                    || element.lastChild?.textContent.length
-            );
-        else
-            selection.setPosition(element.firstChild, 0);
-
-        selection.modify('move', 'backward', 'lineboundary');
-        for (let i = 0; i < positionData.offset; i++)
-            selection.modify('move', 'forward', 'character');
-    }
-
-    /** @param {KeyboardEvent} event  */
-    #handleKeyboardCommands = (event) => {
-        const eventModifiers = ModifierKeys.eventKeys(event);
-
-        switch (eventModifiers) {
-            case ModifierKeys.NONE:
-                switch (event.key) {
-                    case 'Enter':
-                    case 'Return':
-                        this.#interceptParagraphBreak(event);
-                        break;
-
-                    case 'ArrowUp':
-                    case 'ArrowDown':
-                        this.#interceptVerticalArrowMovement(event);
-                        break;
-                }
-                break;
-
-            case ModifierKeys.CTRL:
-                const lowerKey = event.key.toLowerCase();
-
-                switch (lowerKey) {
-                    case 'b':
-                    case 'i':
-                    case 'u':
-                        event.preventDefault();
-                        event.stopPropagation();
-                        this.#formatter.toggleTag(lowerKey);
-                        break;
-
-                    default:
-                        return;
-                }
-                break;
-        }
-    }
-
-    #handleSelectionChange = () => {
-        for (const tag in this.#tagButtons) {
-            this.#tagButtons[tag].classList.toggle('active',
-                this.#formatter.checkTag(tag)
-            );
-        }
-    }
-
-    /**
-     * @param {KeyboardEvent} event 
-     */
-    #interceptParagraphBreak(event) {
-        event.preventDefault();
-        event.stopPropagation();
-
-        const selection = getSelection();
-        const ranges = selection.getComposedRanges()
-            .map((_, index) => selection.getRangeAt(index))
-            .reverse();
-
-        const editable = this.#editable;
-
-        const action = this.#subContentType
-            ? (fragment) => {
-                const newElement = document.createElement(this.#subContentType);
-                newElement.append(fragment);
-                editable.after(newElement);
-                this.#focusWithin(newElement);
-            }
-            : (fragment) => {
-                this.#dispatchEditableEvent(fragment);
-            }
-
-        for (const range of ranges) {
-            if (!range.collapsed)
-                range.deleteContents();
-
-            range.setEnd(editable, editable.childNodes.length);
-            action(range.extractContents());
-        }
-    }
-
-    /** @param {KeyboardEvent} event */
-    #interceptVerticalArrowMovement(event) {
-        const neighborAnchor = this.#subContentType
-            ? this.#editable
-            : this;
-
-        const previousSibling = (neighborAnchor.previousElementSibling instanceof ContentToolbarElement)
-            ? neighborAnchor.previousElementSibling.previousElementSibling
-            : neighborAnchor.previousElementSibling;
-        const nextSibling = (neighborAnchor.nextElementSibling instanceof ContentToolbarElement)
-            ? neighborAnchor.nextElementSibling.nextElementSibling
-            : neighborAnchor.nextElementSibling;
-        
-        const toEnd = event.key === 'ArrowUp';
-        const [edge, target] = toEnd
-            ? ['top', previousSibling]
-            : ['bottom', nextSibling];
-
-        if (!target || target.localName !== neighborAnchor.localName)
-            return;
-
-        const selection = getSelection();
-        const caretBlockPosition = selection.getRangeAt(0).getBoundingClientRect()[edge];
-        const elementPosition = this.#editable.getBoundingClientRect()[edge];
-
-        const capEdge = firstCharToUpperCase(edge);
-        const style = getComputedStyle(this.#editable);
-        const margin = style[`margin${capEdge}`];
-        const borderWidth = style[`border${capEdge}Width`];
-        const padding = style[`padding${capEdge}`];
-
-        const expectedDifference = [ margin, borderWidth, padding ]
-            .map(p => Number(p.split('px')[0]))
-            .reduce((accumulator, value) => accumulator + value, 0);
-        const result = caretBlockPosition - (elementPosition + expectedDifference);
-
-        const quarterLine = Number(style['lineHeight'].split('px')[0]) * 0.25;
-
-        if (Math.abs(result) > quarterLine)
-            return;
-
-        event.preventDefault();
-
-        selection.modify('extend', 'backward', 'lineboundary');
-        const offset = selection.toString().length;
-
-        if (target instanceof ContentEditable)
-            target.focusWithin(toEnd, offset);
-        else
-            this.#focusWithin(target, { toEnd, offset });
-    }
-
-    /** 
-     * @param {HTMLElement} element
-     * @param {string} element.localName  */
-    #isNonVoidElement({localName}) {
-        return document.createElement(localName).outerHTML.includes('</');
-    }
-
-    #setupToolbar() {
-        /*
-            TODO:
-            - Separated categories for either formatting the text or modifying the block element
-            - Dropdown that lets you choose between the different content types
-        */
-
-        const tagButtons = this.#tagButtons;
-
-        tagButtons['b'] = this.#attachNewSvgButton({title: 'Bold (Ctrl + B)', symbolId: '#svg-text-bold'});
-        tagButtons['b'].addEventListener('click', () => this.#formatter.toggleTag('b'));
-
-        tagButtons['i'] = this.#attachNewSvgButton({title: 'Italics (Ctrl + I)', symbolId: '#svg-text-italics'});
-        tagButtons['i'].addEventListener('click', () => this.#formatter.toggleTag('i'));
-
-        tagButtons['u'] = this.#attachNewSvgButton({title: 'Underline (Ctrl + U)', symbolId: '#svg-text-underline'})
-        tagButtons['u'].addEventListener('click', () => this.#formatter.toggleTag('u'));
-
-        tagButtons['s'] = this.#attachNewSvgButton({title: 'Strikethrough', symbolId: '#svg-text-strikethrough'})
-        tagButtons['s'].addEventListener('click', () => this.#formatter.toggleTag('s'));
-
-        const linkName = customElements.getName(ContentLinkElement);
-        this.#linkButton = this.#attachNewSvgButton(
-            {title: 'Add link', symbolId: '#svg-link-add'},
-            {title: 'Remove link', symbolId: '#svg-link-remove'}
-        );
-        this.#linkButton.addEventListener('click', () => {
-            if (!this.#editable.textContent.trim())
-                return;
-
-            if (this.#linkButton.classList.contains('active')) {
-                this.#formatter.toggleTag(linkName);
-                return;
-            }
-
-            const selection = getSelection();
-            let savedRange = null;
-
-            if (selection.isCollapsed && this.#formatter.isInsideAWord(selection)) {
-                savedRange = selection.getRangeAt(0);
-                this.#formatter.selectWord(selection);
-            }
-
-            if (!selection.toString().trim())
-                return;
-
-            const ranges = this.#formatter.getRanges(selection);
-
-            this.#blurDisabled = true;
-            modalPopupComponent.create({
-                title: 'Add link',
-                inputs: [
-                    { type: 'url', labelText: 'Link:', name: 'url' },
-                    { type: 'text', labelText: 'Title:', name: 'title' }
-                ],
-                buttons: [
-                    { type: 'primary', text: 'Add', callbackFn: (inputData) => {
-                        selection.removeAllRanges();
-                        for (const range of ranges)
-                            selection.addRange(range);
-
-                        this.#formatter.formatSelection(selection, linkName, {
-                            'data-href': inputData.get('url').toString(),
-                            'data-title': inputData.get('title').toString(),
-                            'data-aria-label': inputData.get('title').toString()
-                        });
-                        this.#blurDisabled = false;
-                    } },
-                    { type: 'default', text: 'Cancel', noValidation: true, callbackFn: (_) => {
-                        selection.removeAllRanges();
-                        selection.addRange(savedRange);
-                        this.#blurDisabled = false;
-                    } }
-                ]
-            });
-        });
-
-        this.#content.addEventListener('content-link', /** @param {CustomEvent<boolean>} event */
-            event => {
-                event.stopPropagation();
-                this.#linkButton.disabled = event.detail;
-            }
-        );
-
-        this.#attachNewSvgButton({title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'})
-            .addEventListener('click', () => this.#clipboard.cut());
-        this.#attachNewSvgButton({title: 'Copy (Ctrl + C)', symbolId: '#svg-content-copy'})
-            .addEventListener('click', () => this.#clipboard.copy());
-        this.#attachNewSvgButton({title: 'Paste (Ctrl + V)\nShift click: paste unformatted (Ctrl + Shift + V)', symbolId: '#svg-content-paste'})
-            .addEventListener('click', () => this.#clipboard.paste());
-    }
-}
-
-class ContentContainerElement extends HTMLElement {
-    /** @type {boolean} */ #isSetup = false;
-    /** @type {HTMLHeadingElement} */ #heading = null;
-    /** @type {2|3|4|5|6} */ #headingLevel = 0;
-
-    get hasHeading() { return !!this.#heading; }
-
-    get headingLevel() { return this.#headingLevel; }
-
-    /** @type {'row'|'column'} */
-    get contentDirection() { return this.dataset.contentDirection || 'column'; }
-    set contentDirection(val) { this.dataset.contentDirection = (val === 'row') ? 'row' : 'column'; }
-
-    constructor() { super(); }
-
-    connectedCallback() {
-        this.setAttribute('tabindex', '0');
-    }
-
-    disconnectedCallback() {}
-
-    decreaseHeadingLevel() {
-        this.#headingLevel--;
-
-        if (this.#heading)
-            this.#addOrReplaceHeading();
-    }
-
-    increaseHeadingLevel() {
-        this.#headingLevel++;
-
-        if (this.#heading)
-            this.#addOrReplaceHeading();
-    }
-
-    removeHeading() {
-        if (!this.#heading)
-            return;
-
-        this.#headingLevel--;
-        /** @type {NodeListOf<ContentContainerElement>} */
-        const descendants = this.querySelectorAll(customElements.getName(ContentContainerElement));
-        descendants.forEach(container => container.decreaseHeadingLevel());
-
-        this.#heading.remove();
-        this.#heading = null;
-    }
-
-    setHeading() {
-        if (!this.#isValidHeadingLevel())
-            return console.error(`Cannot add heading while at invalid heading level (${this.#headingLevel})`);
-
-        if (!this.#heading) {
-            this.#headingLevel++;
-            /** @type {NodeListOf<ContentContainerElement>} */
-            const descendants = this.querySelectorAll(customElements.getName(ContentContainerElement));
-            descendants.forEach(container => container.increaseHeadingLevel());
-        }
-
-        this.#addOrReplaceHeading();
-    }
-
-    toggleContentDirection() {
-        this.contentDirection = (this.contentDirection === 'row')
-            ? 'column'
-            : 'row';
-
-        return this.contentDirection;
-    }
-
-    #addOrReplaceHeading() {
-        const newHeading = this.#isValidHeadingLevel()
-            ? document.createElement(`h${this.#headingLevel}`)
-            : document.createElement('content-invalid-heading');
-        newHeading.textContent = this.#heading?.textContent;
-        this.#heading?.remove();
-        this.#heading = newHeading;
-        this.prepend(newHeading);
-
-
-        newHeading.addEventListener('click', () => {
-            if (!newHeading.isContentEditable)
-                newHeading.contentEditable = ContentEditable.PLAINTEXT_ONLY;
-        });
-
-        newHeading.addEventListener('keypress', () => {
-            if (!newHeading.isContentEditable)
-                newHeading.contentEditable = ContentEditable.PLAINTEXT_ONLY;
-        });
-
-        newHeading.addEventListener('keydown', event => {
-            event.stopPropagation();
-
-            if (event.key === 'Enter' || event.key === 'Return')
-                event.preventDefault();
-        });
-
-        newHeading.addEventListener('paste', event => {
-            event.preventDefault();
-
-            if (!newHeading.isContentEditable)
-                return;
-
-            const pasteText = event.clipboardData.getData('text').replaceAll("\n", ' ');
-            const selection = getSelection();
-
-            if (!newHeading.contains(selection.anchorNode) || !newHeading.contains(selection.focusNode)) {
-                newHeading.textContent += pasteText;
-                selection.setPosition(newHeading, newHeading.childNodes.length);
-                return;
-            }
-
-            selection.deleteFromDocument();
-            selection.getRangeAt(0).insertNode(document.createTextNode(pasteText));
-            selection.collapseToEnd();
-        });
-
-        newHeading.addEventListener('blur', () => {
-            if (!newHeading.textContent.trim())
-                this.removeHeading();
-
-            newHeading.contentEditable = ContentEditable.INHERIT;
-        });
-
-        newHeading.tabIndex = 0;
-        newHeading.contentEditable = ContentEditable.PLAINTEXT_ONLY;
-        newHeading.focus();
-    }
-
-    /** @param {number} headingLevel  */
-    setup(headingLevel) {
-        if (this.#isSetup) {
-            console.error('Cannot setup ContentContainerElement more than once');
-            return;
-        }
-        this.#isSetup = true;
-
-        this.#headingLevel = Math.floor(Number(headingLevel));
-        if (!this.#isValidHeadingLevel())
-            this.#headingLevel = 0;
-    }
-
-    #isValidHeadingLevel() {
-        return Number.isInteger(this.#headingLevel)
-            && this.#headingLevel >= 2
-            && this.#headingLevel <= 6;
-    }
-}
-
-customElements.define('content-container', ContentContainerElement);
 
 
 /* IMPORT: /js/custom-elements/content-editor/content-divider-element.js */
