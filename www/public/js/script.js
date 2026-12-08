@@ -1488,12 +1488,11 @@ class ContentEditable extends HTMLElement {
 
     #toolbar;
     /** @type {Object.<string, HTMLButtonElement>} */ #tagButtons = {};
-    /** @type {HTMLButtonElement} */ #linkButton;
 
     #blurDisabled = false;
     #allowedContentTypes;
     #subContentType;
-    #multiLineSupport;
+    #advancedMode;
     /** @type {string[]} */ #validInlineTags = [];
 
     /** The localName of the content element */
@@ -1503,14 +1502,14 @@ class ContentEditable extends HTMLElement {
      * @param {string[]} contentTypes Allowed types (localNames) of the content element
      * @param  {string|null} [subContentType] One or more children of this type are needed in the content element
      */
-    constructor(contentTypes, subContentType = null, multiLineSupport = true) {
+    constructor(contentTypes, subContentType = null, advancedMode = true) {
         super();
         this.#handleKeyboardCommands = this.#handleKeyboardCommands.bind(this);
         this.#handleSelectionChange = this.#handleSelectionChange.bind(this);
 
         this.#allowedContentTypes = [...contentTypes];
         this.#subContentType = subContentType || null;
-        this.#multiLineSupport = !!multiLineSupport;
+        this.#advancedMode = !!advancedMode;
 
         this.#shadowRoot = this.attachShadow({ mode: 'closed' });
         this.setType(contentTypes[0]);
@@ -1896,7 +1895,7 @@ class ContentEditable extends HTMLElement {
         event.preventDefault();
         event.stopPropagation();
 
-        if (!this.#multiLineSupport)
+        if (!this.#advancedMode)
             return;
 
         const selection = getSelection();
@@ -1928,7 +1927,7 @@ class ContentEditable extends HTMLElement {
 
     /** @param {KeyboardEvent} event */
     #interceptVerticalArrowMovement(event) {
-        if (!this.#multiLineSupport)
+        if (!this.#advancedMode)
             return;
 
         const neighborAnchor = this.#subContentType
@@ -2009,16 +2008,19 @@ class ContentEditable extends HTMLElement {
         tagButtons['s'] = this.#attachNewSvgButton({title: 'Strikethrough', symbolId: '#svg-text-strikethrough'})
         tagButtons['s'].addEventListener('click', () => this.#formatter.toggleTag('s'));
 
+        if (!this.#advancedMode)
+            return;
+
         const linkName = customElements.getName(ContentLinkElement);
-        this.#linkButton = this.#attachNewSvgButton(
+        const linkButton = this.#attachNewSvgButton(
             {title: 'Add link', symbolId: '#svg-link-add'},
             {title: 'Remove link', symbolId: '#svg-link-remove'}
         );
-        this.#linkButton.addEventListener('click', () => {
+        linkButton.addEventListener('click', () => {
             if (!this.#editable.textContent.trim())
                 return;
 
-            if (this.#linkButton.classList.contains('active')) {
+            if (linkButton.classList.contains('active')) {
                 this.#formatter.toggleTag(linkName);
                 return;
             }
