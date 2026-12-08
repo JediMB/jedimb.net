@@ -765,7 +765,7 @@ class ModalPopupComponent extends HTMLElement {
      * @param {number} index 
      * @returns {HTMLElement}
      */
-    #createContentEditable({name, labelText, fragment, optional}, index) {
+    #createContentEditable({name, labelText, content, optional}, index) {
         const div = document.createElement('div');
 
         if (!name || !labelText) {
@@ -784,12 +784,10 @@ class ModalPopupComponent extends HTMLElement {
         label.htmlFor = input.id;
         label.append(input);
 
-        /** @type {ContentInlineElement} */
+        /** @type {ContentInputElement} */
         const editable = document.createElement('content-input');
-        if (fragment)
-            editable.appendDocumentFragment(fragment);
-        //editable.setPlaceholderText()
-        //editable.setValidInlineTags()
+        if (content)
+            editable.appendWithin(...content);
 
         div.append(label, editable);
 
@@ -902,7 +900,7 @@ const modalPopupComponent = document.querySelector('modal-popup-component');
  * @property {string} name
  * @property {string} labelText
  * @property {string} [value]
- * @property {DocumentFragment} [fragment]
+ * @property {Node[]} [content]
  * @property {boolean} [checked]
  * @property {boolean} [optional]
  */
@@ -1026,13 +1024,12 @@ class ContentLinkElement extends HTMLElement {
                 break;
 
             case ModifierKeys.NONE:
-                const fragment = document.createDocumentFragment();
-                fragment.append(...this.#textWrapper.cloneNode(true).childNodes);
+                const content = [...this.#textWrapper.cloneNode(true).childNodes];
 
                 modalPopupComponent.create({
                     title: 'Edit link',
                     inputs: [
-                        { type: 'contenteditable', labelText: 'Text:', name: 'text', fragment: fragment },
+                        { type: 'contenteditable', labelText: 'Text:', name: 'text', content: content },
                         { type: 'url', labelText: 'Link:', name: 'url', value: this.dataset.href },
                         { type: 'text', labelText: 'Title:', name: 'title', value: this.dataset.title }
                     ],
@@ -1577,15 +1574,12 @@ class ContentEditable extends HTMLElement {
         this.#shadowRoot.adoptedStyleSheets.push(this.#placeholderStyleSheet);
     }
 
-    /** @param {DocumentFragment|null} fragment  */
-    appendDocumentFragment(fragment) {
-        if (!fragment)
+    /** @param  {...Node} nodes */
+    appendWithin(...nodes) {
+        if (!nodes?.length)
             return;
 
-        if (!(fragment instanceof DocumentFragment))
-            return console.error('Parameter fragment is not a document fragment');
-
-        this.#content.append(fragment);
+        this.#content.append(...nodes);
     }
 
     /**
@@ -6120,7 +6114,8 @@ class ContentEditorComponent extends HTMLElement {
                 const contentText = document.createElement(ContentEditorComponent.TEXT_NAME);
                 contentText.setValidInlineTags(this.#validInlineTags);
                 contentText.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
-                contentText.appendDocumentFragment(event.detail?.contents);
+                if (event.detail?.contents)
+                    contentText.appendWithin(event.detail.contents);
 
                 if (source === this.#toolbar && source.parentElement === this) {
                     this.#insertNewContainer('beforebegin', source, contentText);

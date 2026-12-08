@@ -111,15 +111,12 @@ export default class ContentEditable extends HTMLElement {
         this.#shadowRoot.adoptedStyleSheets.push(this.#placeholderStyleSheet);
     }
 
-    /** @param {DocumentFragment|null} fragment  */
-    appendDocumentFragment(fragment) {
-        if (!fragment)
+    /** @param  {...Node} nodes */
+    appendWithin(...nodes) {
+        if (!nodes?.length)
             return;
 
-        if (!(fragment instanceof DocumentFragment))
-            return console.error('Parameter fragment is not a document fragment');
-
-        this.#content.append(fragment);
+        this.#content.append(...nodes);
     }
 
     /**

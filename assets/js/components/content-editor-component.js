@@ -120,7 +120,8 @@ export default class ContentEditorComponent extends HTMLElement {
                 const contentText = document.createElement(ContentEditorComponent.TEXT_NAME);
                 contentText.setValidInlineTags(this.#validInlineTags);
                 contentText.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
-                contentText.appendDocumentFragment(event.detail?.contents);
+                if (event.detail?.contents)
+                    contentText.appendWithin(event.detail.contents);
 
                 if (source === this.#toolbar && source.parentElement === this) {
                     this.#insertNewContainer('beforebegin', source, contentText);

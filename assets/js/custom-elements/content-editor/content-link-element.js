@@ -113,13 +113,12 @@ export default class ContentLinkElement extends HTMLElement {
                 break;
 
             case ModifierKeys.NONE:
-                const fragment = document.createDocumentFragment();
-                fragment.append(...this.#textWrapper.cloneNode(true).childNodes);
+                const content = [...this.#textWrapper.cloneNode(true).childNodes];
 
                 modalPopupComponent.create({
                     title: 'Edit link',
                     inputs: [
-                        { type: 'contenteditable', labelText: 'Text:', name: 'text', fragment: fragment },
+                        { type: 'contenteditable', labelText: 'Text:', name: 'text', content: content },
                         { type: 'url', labelText: 'Link:', name: 'url', value: this.dataset.href },
                         { type: 'text', labelText: 'Title:', name: 'title', value: this.dataset.title }
                     ],

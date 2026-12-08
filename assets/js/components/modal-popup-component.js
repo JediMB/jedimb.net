@@ -141,7 +141,7 @@ export default class ModalPopupComponent extends HTMLElement {
      * @param {number} index 
      * @returns {HTMLElement}
      */
-    #createContentEditable({name, labelText, fragment, optional}, index) {
+    #createContentEditable({name, labelText, content, optional}, index) {
         const div = document.createElement('div');
 
         if (!name || !labelText) {
@@ -160,12 +160,10 @@ export default class ModalPopupComponent extends HTMLElement {
         label.htmlFor = input.id;
         label.append(input);
 
-        /** @type {ContentInlineElement} */
+        /** @type {ContentInputElement} */
         const editable = document.createElement('content-input');
-        if (fragment)
-            editable.appendDocumentFragment(fragment);
-        //editable.setPlaceholderText()
-        //editable.setValidInlineTags()
+        if (content)
+            editable.appendWithin(...content);
 
         div.append(label, editable);
 
@@ -278,7 +276,7 @@ export const modalPopupComponent = document.querySelector('modal-popup-component
  * @property {string} name
  * @property {string} labelText
  * @property {string} [value]
- * @property {DocumentFragment} [fragment]
+ * @property {Node[]} [content]
  * @property {boolean} [checked]
  * @property {boolean} [optional]
  */
