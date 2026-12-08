@@ -9,9 +9,6 @@ export default class ContentLinkElement extends HTMLElement {
     #iconWrapper;
     #textWrapper;
 
-    /** @type {ContentTextFormatter} */ #formatter = null;
-    #formatterSubContainer = null;
-
     constructor() {
         super();
         this.#onClick = this.#onClick.bind(this);
@@ -80,15 +77,6 @@ export default class ContentLinkElement extends HTMLElement {
         this.#textWrapper.title = 'Click to edit link text. Ctrl + click to open hyperlink.';
         this.#textWrapper.ariaLabel = 'Press enter or start typing to edit link text. Ctrl + enter to open hyperlink.';
         this.#textWrapper.replaceChildren(...this.cloneNode(true).childNodes);
-        
-        let parent = this.parentElement;
-        while (parent) {
-            if (parent instanceof ContentEditable) {
-                this.#formatter = parent.formatter;
-                break;
-            }
-            parent = parent.parentElement;
-        }
     }
 
     disconnectedCallback() {}
@@ -126,10 +114,13 @@ export default class ContentLinkElement extends HTMLElement {
                         { type: 'warn', text: 'Remove', noValidation: true, callbackFn: () => {
                             this.replaceWith(...this.#textWrapper.childNodes);
                         } },
-                        { type: 'primary', text: 'Save', callbackFn: (formData) => { // When there are text inputs, one button must be the "press enter" option
-
+                        { type: 'primary', text: 'Save', callbackFn: (formData) => {
+                            this.#textWrapper.innerHTML = formData.get('text').toString();
+                            this.dataset.href = formData.get('url').toString();
+                            this.dataset.title = formData.get('title').toString();
+                            this.dataset.ariaLabel = this.dataset.title;
                         } },
-                        { type: 'default', text: 'Cancel', noValidation: true } // Option to specify this as the "click outside" option
+                        { type: 'secondary', text: 'Cancel', noValidation: true, quickCancel: true }
                     ]
                 });
                 break;

@@ -604,7 +604,7 @@ export default class ContentEditable extends HTMLElement {
                         });
                         this.#blurDisabled = false;
                     } },
-                    { type: 'default', text: 'Cancel', noValidation: true, callbackFn: (_) => {
+                    { type: 'secondary', text: 'Cancel', noValidation: true, quickCancel: true, callbackFn: (_) => {
                         selection.removeAllRanges();
                         selection.addRange(savedRange);
                         this.#blurDisabled = false;

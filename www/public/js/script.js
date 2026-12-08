@@ -645,6 +645,8 @@ class ModalPopupComponent extends HTMLElement {
         this.#currentModal = null;
         this.#currentForm = null;
         this.#focusTargets = [];
+        this.onclick = null;
+        this.onkeydown = null;
         document.removeEventListener('keydown', this.#keydownCapture);
         document.documentElement.classList.remove('disable-scrolling');
     }
@@ -713,7 +715,7 @@ class ModalPopupComponent extends HTMLElement {
      * @param {PopupButton} param0
      * @returns {HTMLLIElement}
      */
-    #createButtonItem({text, type, noValidation, callbackFn}) {
+    #createButtonItem({text, type, noValidation, quickCancel, callbackFn}) {
         const listItem = document.createElement('li');
         const button = document.createElement('button');
         listItem.append(button);
@@ -736,12 +738,38 @@ class ModalPopupComponent extends HTMLElement {
 
             case 'primary':
                 button.classList.add('btn-primary');
+                
+                if (!this.#currentForm)
+                    break;
+
+                this.#currentForm.onkeydown = (event) => {
+                    if (event.key === 'Enter' || event.key === 'Return') {
+                        button.focus();
+                        event.stopPropagation();
+                        event.preventDefault();
+                    }
+                };
                 break;
 
-            case 'default':
             default:
                 button.classList.add('btn-secondary');
                 break;
+        }
+
+        if (quickCancel) {
+            this.onclick = (event) => {
+                if (event.target === this.#currentModal) {
+                    callbackFn?.call(this);
+                    this.close();
+                }
+            };
+
+            this.onkeydown = (event) => {
+                if (event.key === 'Esc') {
+                    callbackFn?.call(this);
+                    this.close();
+                }
+            };
         }
 
         button.addEventListener('click', () => {
@@ -914,8 +942,9 @@ const modalPopupComponent = document.querySelector('modal-popup-component');
  * @typedef PopupButton
  * @type {object}
  * @property {string} [text]
- * @property {'default'|'primary'|'warn'} [type]
+ * @property {'primary'|'secondary|'warn'} [type]
  * @property {boolean} [noValidation]
+ * @property {boolean} [quickCancel]
  * @property {(inputData?: FormData) => void} [callbackFn]
  */
 
@@ -924,9 +953,6 @@ class ContentLinkElement extends HTMLElement {
     #content;
     #iconWrapper;
     #textWrapper;
-
-    /** @type {ContentTextFormatter} */ #formatter = null;
-    #formatterSubContainer = null;
 
     constructor() {
         super();
@@ -996,15 +1022,6 @@ class ContentLinkElement extends HTMLElement {
         this.#textWrapper.title = 'Click to edit link text. Ctrl + click to open hyperlink.';
         this.#textWrapper.ariaLabel = 'Press enter or start typing to edit link text. Ctrl + enter to open hyperlink.';
         this.#textWrapper.replaceChildren(...this.cloneNode(true).childNodes);
-        
-        let parent = this.parentElement;
-        while (parent) {
-            if (parent instanceof ContentEditable) {
-                this.#formatter = parent.formatter;
-                break;
-            }
-            parent = parent.parentElement;
-        }
     }
 
     disconnectedCallback() {}
@@ -1042,10 +1059,13 @@ class ContentLinkElement extends HTMLElement {
                         { type: 'warn', text: 'Remove', noValidation: true, callbackFn: () => {
                             this.replaceWith(...this.#textWrapper.childNodes);
                         } },
-                        { type: 'primary', text: 'Save', callbackFn: (formData) => { // When there are text inputs, one button must be the "press enter" option
-
+                        { type: 'primary', text: 'Save', callbackFn: (formData) => {
+                            this.#textWrapper.innerHTML = formData.get('text').toString();
+                            this.dataset.href = formData.get('url').toString();
+                            this.dataset.title = formData.get('title').toString();
+                            this.dataset.ariaLabel = this.dataset.title;
                         } },
-                        { type: 'default', text: 'Cancel', noValidation: true } // Option to specify this as the "click outside" option
+                        { type: 'secondary', text: 'Cancel', noValidation: true, quickCancel: true }
                     ]
                 });
                 break;
@@ -2072,7 +2092,7 @@ class ContentEditable extends HTMLElement {
                         });
                         this.#blurDisabled = false;
                     } },
-                    { type: 'default', text: 'Cancel', noValidation: true, callbackFn: (_) => {
+                    { type: 'secondary', text: 'Cancel', noValidation: true, quickCancel: true, callbackFn: (_) => {
                         selection.removeAllRanges();
                         selection.addRange(savedRange);
                         this.#blurDisabled = false;

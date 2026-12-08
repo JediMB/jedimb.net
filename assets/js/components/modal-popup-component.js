@@ -21,6 +21,8 @@ export default class ModalPopupComponent extends HTMLElement {
         this.#currentModal = null;
         this.#currentForm = null;
         this.#focusTargets = [];
+        this.onclick = null;
+        this.onkeydown = null;
         document.removeEventListener('keydown', this.#keydownCapture);
         document.documentElement.classList.remove('disable-scrolling');
     }
@@ -89,7 +91,7 @@ export default class ModalPopupComponent extends HTMLElement {
      * @param {PopupButton} param0
      * @returns {HTMLLIElement}
      */
-    #createButtonItem({text, type, noValidation, callbackFn}) {
+    #createButtonItem({text, type, noValidation, quickCancel, callbackFn}) {
         const listItem = document.createElement('li');
         const button = document.createElement('button');
         listItem.append(button);
@@ -112,12 +114,38 @@ export default class ModalPopupComponent extends HTMLElement {
 
             case 'primary':
                 button.classList.add('btn-primary');
+                
+                if (!this.#currentForm)
+                    break;
+
+                this.#currentForm.onkeydown = (event) => {
+                    if (event.key === 'Enter' || event.key === 'Return') {
+                        button.focus();
+                        event.stopPropagation();
+                        event.preventDefault();
+                    }
+                };
                 break;
 
-            case 'default':
             default:
                 button.classList.add('btn-secondary');
                 break;
+        }
+
+        if (quickCancel) {
+            this.onclick = (event) => {
+                if (event.target === this.#currentModal) {
+                    callbackFn?.call(this);
+                    this.close();
+                }
+            };
+
+            this.onkeydown = (event) => {
+                if (event.key === 'Esc') {
+                    callbackFn?.call(this);
+                    this.close();
+                }
+            };
         }
 
         button.addEventListener('click', () => {
@@ -290,7 +318,8 @@ export const modalPopupComponent = document.querySelector('modal-popup-component
  * @typedef PopupButton
  * @type {object}
  * @property {string} [text]
- * @property {'default'|'primary'|'warn'} [type]
+ * @property {'primary'|'secondary|'warn'} [type]
  * @property {boolean} [noValidation]
+ * @property {boolean} [quickCancel]
  * @property {(inputData?: FormData) => void} [callbackFn]
  */
