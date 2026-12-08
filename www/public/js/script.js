@@ -1040,7 +1040,7 @@ class ContentLinkElement extends HTMLElement {
                     ],
                     buttons: [
                         { type: 'warn', text: 'Remove', noValidation: true, callbackFn: () => {
-
+                            this.replaceWith(...this.#textWrapper.childNodes);
                         } },
                         { type: 'primary', text: 'Save', callbackFn: (formData) => { // When there are text inputs, one button must be the "press enter" option
 
