@@ -776,6 +776,7 @@ class ModalPopupComponent extends HTMLElement {
 
         const input = document.createElement('input');
         input.type = 'hidden';
+        input.name = name;
         input.required = !optional;
         input.id = `modal-popup-input-${index}`;
        
@@ -788,6 +789,10 @@ class ModalPopupComponent extends HTMLElement {
         const editable = document.createElement('content-input');
         if (content)
             editable.appendWithin(...content);
+
+        editable.addEventListener('change', () => {
+            input.value = editable.contentHTML;
+        });
 
         div.append(label, editable);
 
@@ -1480,6 +1485,7 @@ class ContentEditable extends HTMLElement {
     /** @type {HTMLElement} */ #content;
     /** @type {HTMLElement} */ #editable;
     #formatter;
+    #mutationObserver;
     #placeholderStyleSheet;
     #shadowRoot;
 
@@ -1487,13 +1493,15 @@ class ContentEditable extends HTMLElement {
     /** @type {Object.<string, HTMLButtonElement>} */ #tagButtons = {};
 
     #blurDisabled = false;
+
     #allowedContentTypes;
     #subContentType;
     #advancedMode;
     /** @type {string[]} */ #validInlineTags = [];
 
-    /** The localName of the content element */
     get contentType() { return this.#content.localName; }
+    get contentHTML() { return this.#content.innerHTML; }
+    get contentText() { return this.#content.textContent; }
 
     /**
      * @param {string[]} contentTypes Allowed types (localNames) of the content element
@@ -1507,6 +1515,10 @@ class ContentEditable extends HTMLElement {
         this.#allowedContentTypes = [...contentTypes];
         this.#subContentType = subContentType || null;
         this.#advancedMode = !!advancedMode;
+
+        this.#mutationObserver = new MutationObserver(() => {
+            this.dispatchEvent(new Event('change', { bubbles: true }));
+        });
 
         this.#shadowRoot = this.attachShadow({ mode: 'closed' });
         this.setType(contentTypes[0]);
@@ -1657,6 +1669,8 @@ class ContentEditable extends HTMLElement {
             this.#deactivate();
         });
 
+        this.#mutationObserver.disconnect();
+
         if (this.#content?.childNodes.length)
             content.append(...this.#content.childNodes);
         else if (this.#subContentType)
@@ -1664,6 +1678,12 @@ class ContentEditable extends HTMLElement {
 
         this.#content?.replaceWith(content);
         this.#content = content;
+
+        this.#mutationObserver.observe(content, {
+            characterData: true,
+            childList: true,
+            subtree: true
+        });
     }
 
     /** @param {string[]} validInlineTags  */

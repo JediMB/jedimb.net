@@ -152,6 +152,7 @@ export default class ModalPopupComponent extends HTMLElement {
 
         const input = document.createElement('input');
         input.type = 'hidden';
+        input.name = name;
         input.required = !optional;
         input.id = `modal-popup-input-${index}`;
        
@@ -164,6 +165,10 @@ export default class ModalPopupComponent extends HTMLElement {
         const editable = document.createElement('content-input');
         if (content)
             editable.appendWithin(...content);
+
+        editable.addEventListener('change', () => {
+            input.value = editable.contentHTML;
+        });
 
         div.append(label, editable);
 

@@ -17,6 +17,7 @@ export default class ContentEditable extends HTMLElement {
     /** @type {HTMLElement} */ #content;
     /** @type {HTMLElement} */ #editable;
     #formatter;
+    #mutationObserver;
     #placeholderStyleSheet;
     #shadowRoot;
 
@@ -24,13 +25,15 @@ export default class ContentEditable extends HTMLElement {
     /** @type {Object.<string, HTMLButtonElement>} */ #tagButtons = {};
 
     #blurDisabled = false;
+
     #allowedContentTypes;
     #subContentType;
     #advancedMode;
     /** @type {string[]} */ #validInlineTags = [];
 
-    /** The localName of the content element */
     get contentType() { return this.#content.localName; }
+    get contentHTML() { return this.#content.innerHTML; }
+    get contentText() { return this.#content.textContent; }
 
     /**
      * @param {string[]} contentTypes Allowed types (localNames) of the content element
@@ -44,6 +47,10 @@ export default class ContentEditable extends HTMLElement {
         this.#allowedContentTypes = [...contentTypes];
         this.#subContentType = subContentType || null;
         this.#advancedMode = !!advancedMode;
+
+        this.#mutationObserver = new MutationObserver(() => {
+            this.dispatchEvent(new Event('change', { bubbles: true }));
+        });
 
         this.#shadowRoot = this.attachShadow({ mode: 'closed' });
         this.setType(contentTypes[0]);
@@ -194,6 +201,8 @@ export default class ContentEditable extends HTMLElement {
             this.#deactivate();
         });
 
+        this.#mutationObserver.disconnect();
+
         if (this.#content?.childNodes.length)
             content.append(...this.#content.childNodes);
         else if (this.#subContentType)
@@ -201,6 +210,12 @@ export default class ContentEditable extends HTMLElement {
 
         this.#content?.replaceWith(content);
         this.#content = content;
+
+        this.#mutationObserver.observe(content, {
+            characterData: true,
+            childList: true,
+            subtree: true
+        });
     }
 
     /** @param {string[]} validInlineTags  */
