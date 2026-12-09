@@ -19,6 +19,11 @@ use App\Utils\CSSRenderer;
     data-placeholder="Click here to input text..."
     data-placeholder-focused="Start typing to input text..."
     data-valid-inline-tags="<?= str_replace('"', "'", json_encode(EDITOR_ALLOWED_INLINE_TAGS)) ?>">
+    <content-container>
+        <content-text>
+            <content-link>testination</content-link>
+        </content-text>
+    </content-container>
 </content-editor-component>
 <div></div>
 <div></div>

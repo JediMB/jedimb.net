@@ -180,8 +180,22 @@ export default class ContentEditable extends HTMLElement {
         content.tabIndex = 0;
 
         content.addEventListener('click', event => {
-            if (!this.#subContentType)
-                return this.#activate();
+            const content = this.#content;
+
+            if (!this.#subContentType) {
+                // if (event.target === content) {
+                //     const after = content.lastChild;
+
+                //     if (after instanceof Text && !after.textContent.trim() && after.previousSibling instanceof ContentLinkElement) {
+                //         const text = document.createTextNode('');
+                //         after.before(text);
+                //         getSelection().setPosition(text, 0);
+                //     }
+                // }
+
+                this.#activate();
+                return;
+            }
             
             const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
 
@@ -257,6 +271,26 @@ export default class ContentEditable extends HTMLElement {
         
         if (!newEditable.firstChild)
             newEditable.append(document.createTextNode(''));
+
+        const contentLinks = newEditable.querySelectorAll(customElements.getName(ContentLinkElement));
+        for (const link of contentLinks) {
+            console.log(link);
+            if ( !link.previousSibling
+                || (link.previousSibling instanceof Text && !link.previousSibling.textContent.trim())
+                || link.previousSibling instanceof ContentLinkElement ) {
+                const span = document.createElement('span');
+                span.append(document.createTextNode(''));
+                link.before(span);
+            }
+            
+            if ( !link.nextSibling
+                || (link.nextSibling instanceof Text && !link.nextSibling.textContent.trim())
+                || link.nextSibling instanceof ContentLinkElement) {
+                const span = document.createElement('span');
+                span.append(document.createTextNode(''));
+                link.after(span);
+            }
+        }
         
         const subContainer = this.#subContentType ? newEditable : null;
         this.#clipboard.setSubContainer(subContainer);
@@ -398,6 +432,77 @@ export default class ContentEditable extends HTMLElement {
             selection.modify('move', 'forward', 'character');
     }
 
+    /**
+     * @param {KeyboardEvent} event 
+     */
+    #handleContentLinkCollision(event) {
+        const selection = getSelection();
+        const { anchorNode, anchorOffset } = selection;
+        const isLeft = event.key === 'ArrowLeft';
+        const sibling = isLeft ? 'previousSibling' : 'nextSibling';
+        const child = isLeft ? 'lastChild' : 'firstChild';
+
+        if (isLeft && anchorOffset !== 0)
+            return;
+        if (!isLeft && anchorNode instanceof Text && anchorOffset !== anchorNode.textContent.length)
+            return;
+
+        let searchNode = anchorNode;
+        let contentLink = null;
+
+        while (searchNode) {
+            if (searchNode[sibling] instanceof ContentLinkElement) {
+                contentLink = searchNode[sibling];
+                break;
+            }
+
+            if (searchNode[sibling] !== null)
+                break;
+
+            searchNode = searchNode.parentElement;
+        }
+
+        if (!contentLink)
+            return;
+
+        const text = document.createTextNode('');
+
+        if (!contentLink[sibling]) {
+            if (isLeft)
+                contentLink.before(text);
+            else
+                contentLink.after(text);
+        }
+        
+        let nearestInnermostChild = contentLink[sibling];
+        while (nearestInnermostChild[child])
+            nearestInnermostChild = nearestInnermostChild[child];
+
+        if (nearestInnermostChild instanceof HTMLElement) {
+            if (isLeft)
+                nearestInnermostChild.append(text);
+            else
+                nearestInnermostChild.prepend(text);
+            nearestInnermostChild = nearestInnermostChild[child];
+        }
+
+        if (!nearestInnermostChild.textContent.trim())
+            nearestInnermostChild.textContent = '';
+
+        if (nearestInnermostChild.parentElement === this.#editable) {
+            const span = document.createElement('span');
+            nearestInnermostChild.after(span);
+            span.append(nearestInnermostChild);
+        }
+
+        selection.setPosition(
+            nearestInnermostChild,
+            isLeft
+                ? nearestInnermostChild.textContent.length
+                : 0
+        );
+    }
+
     /** @param {KeyboardEvent} event  */
     #handleKeyboardCommands = (event) => {
         const eventModifiers = ModifierKeys.eventKeys(event);
@@ -413,6 +518,11 @@ export default class ContentEditable extends HTMLElement {
                     case 'ArrowUp':
                     case 'ArrowDown':
                         this.#interceptVerticalArrowMovement(event);
+                        break;
+
+                    case 'ArrowLeft':
+                    case 'ArrowRight':
+                        this.#handleContentLinkCollision(event)
                         break;
                 }
                 break;
