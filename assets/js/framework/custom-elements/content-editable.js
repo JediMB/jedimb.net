@@ -557,7 +557,6 @@ export default class ContentEditable extends HTMLElement {
         if (!this.#advancedMode)
             return;
 
-        const linkName = customElements.getName(ContentLinkElement);
         const linkButton = this.#attachNewSvgButton(
             {title: 'Add link', symbolId: '#svg-link-add'},
             {title: 'Remove link', symbolId: '#svg-link-remove'}
@@ -565,11 +564,6 @@ export default class ContentEditable extends HTMLElement {
         linkButton.addEventListener('click', () => {
             if (!this.#editable.textContent.trim())
                 return;
-
-            if (linkButton.classList.contains('active')) {
-                this.#formatter.toggleTag(linkName);
-                return;
-            }
 
             const selection = getSelection();
             let savedRange = null;
@@ -597,7 +591,7 @@ export default class ContentEditable extends HTMLElement {
                         for (const range of ranges)
                             selection.addRange(range);
 
-                        this.#formatter.formatSelection(selection, linkName, {
+                        const contentLinks = this.#formatter.applyContentLinks(selection, {
                             'data-href': inputData.get('url').toString(),
                             'data-title': inputData.get('title').toString(),
                             'data-aria-label': inputData.get('title').toString()

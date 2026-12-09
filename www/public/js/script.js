@@ -257,11 +257,24 @@ class ContentTextFormatter {
     /**
      * 
      * @param {Selection} selection 
-     * @param {string} tag 
      * @param {Object.<string, string>} attributes 
+     * @param {HTMLElement[]}
      */
-    formatSelection(selection, tag, attributes = {}) {
-        this.#toggleAllRanges(selection, tag.toLowerCase(), attributes, true);
+    applyContentLinks(selection, attributes = {}) {
+        const ranges = this.getRanges(selection).reverse();
+
+        const contentLinks = [];
+
+        for (const range of ranges) {
+            const element = this.#envelopWithElement(range, 'content-link');
+            
+            for (const attribute in attributes)
+                element.setAttribute(attribute, attributes[attribute]);
+
+            contentLinks.push(element);
+        }
+
+        return contentLinks;
     }
 
     /**
@@ -348,6 +361,29 @@ class ContentTextFormatter {
         }
 
         return true;
+    }
+
+    /**
+     * @param {Range} range 
+     * @param {string} localName 
+     * @param {HTMLElement}
+     */
+    #envelopWithElement(range, localName) {
+        const container = this.#subContainer || this.#container;
+
+        const afterRange = document.createRange();
+        afterRange.setStart(range.endContainer, range.endOffset);
+        afterRange.setEnd(container, container.childNodes.length);
+        const afterContents = afterRange.extractContents();
+
+        range.setEnd(container, container.childNodes.length);
+        const contents = range.extractContents();
+        const newElement = document.createElement(localName);
+        newElement.append(contents);
+
+        container.append(newElement);
+        container.append(afterContents);
+        return newElement;
     }
 
     /**
@@ -499,30 +535,13 @@ class ContentTextFormatter {
     /**
      * @param {Selection} selection 
      * @param {string} localName 
-     * @param {Object.<string, string>} attributes 
-     * @param {boolean} [force] 
-     * @returns 
      */
-    #toggleAllRanges(selection, localName, attributes = {}, force) {
+    #toggleAllRanges(selection, localName) {
         const ranges = this.getRanges(selection).reverse();
-        const doFormat = force ?? !this.#checkRanges(localName, ranges);
 
-        if (doFormat) {
-            for (const range of ranges) {
-                const element = this.#reformatRange(range, localName, 'replace');
-                
-                for (const attribute in attributes)
-                    element.setAttribute(attribute, attributes[attribute]);
-
-                if (element instanceof HTMLAnchorElement && element.dataset.href)
-                    element.addEventListener('keydown', event => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        
-                        if (event.key === 'Enter' && ModifierKeys.inEvent(event, ModifierKeys.CTRL))
-                            window.open(element.dataset.href, '_blank');
-                    });
-            }
+        if (!this.#checkRanges(localName, ranges)) {
+            for (const range of ranges)
+                this.#reformatRange(range, localName, 'replace');
             return;
         }
 
@@ -2045,7 +2064,6 @@ class ContentEditable extends HTMLElement {
         if (!this.#advancedMode)
             return;
 
-        const linkName = customElements.getName(ContentLinkElement);
         const linkButton = this.#attachNewSvgButton(
             {title: 'Add link', symbolId: '#svg-link-add'},
             {title: 'Remove link', symbolId: '#svg-link-remove'}
@@ -2053,11 +2071,6 @@ class ContentEditable extends HTMLElement {
         linkButton.addEventListener('click', () => {
             if (!this.#editable.textContent.trim())
                 return;
-
-            if (linkButton.classList.contains('active')) {
-                this.#formatter.toggleTag(linkName);
-                return;
-            }
 
             const selection = getSelection();
             let savedRange = null;
@@ -2085,7 +2098,7 @@ class ContentEditable extends HTMLElement {
                         for (const range of ranges)
                             selection.addRange(range);
 
-                        this.#formatter.formatSelection(selection, linkName, {
+                        const contentLinks = this.#formatter.applyContentLinks(selection, {
                             'data-href': inputData.get('url').toString(),
                             'data-title': inputData.get('title').toString(),
                             'data-aria-label': inputData.get('title').toString()

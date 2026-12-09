@@ -29,11 +29,24 @@ export default class ContentTextFormatter {
     /**
      * 
      * @param {Selection} selection 
-     * @param {string} tag 
      * @param {Object.<string, string>} attributes 
+     * @param {HTMLElement[]}
      */
-    formatSelection(selection, tag, attributes = {}) {
-        this.#toggleAllRanges(selection, tag.toLowerCase(), attributes, true);
+    applyContentLinks(selection, attributes = {}) {
+        const ranges = this.getRanges(selection).reverse();
+
+        const contentLinks = [];
+
+        for (const range of ranges) {
+            const element = this.#envelopWithElement(range, 'content-link');
+            
+            for (const attribute in attributes)
+                element.setAttribute(attribute, attributes[attribute]);
+
+            contentLinks.push(element);
+        }
+
+        return contentLinks;
     }
 
     /**
@@ -120,6 +133,29 @@ export default class ContentTextFormatter {
         }
 
         return true;
+    }
+
+    /**
+     * @param {Range} range 
+     * @param {string} localName 
+     * @param {HTMLElement}
+     */
+    #envelopWithElement(range, localName) {
+        const container = this.#subContainer || this.#container;
+
+        const afterRange = document.createRange();
+        afterRange.setStart(range.endContainer, range.endOffset);
+        afterRange.setEnd(container, container.childNodes.length);
+        const afterContents = afterRange.extractContents();
+
+        range.setEnd(container, container.childNodes.length);
+        const contents = range.extractContents();
+        const newElement = document.createElement(localName);
+        newElement.append(contents);
+
+        container.append(newElement);
+        container.append(afterContents);
+        return newElement;
     }
 
     /**
@@ -271,30 +307,13 @@ export default class ContentTextFormatter {
     /**
      * @param {Selection} selection 
      * @param {string} localName 
-     * @param {Object.<string, string>} attributes 
-     * @param {boolean} [force] 
-     * @returns 
      */
-    #toggleAllRanges(selection, localName, attributes = {}, force) {
+    #toggleAllRanges(selection, localName) {
         const ranges = this.getRanges(selection).reverse();
-        const doFormat = force ?? !this.#checkRanges(localName, ranges);
 
-        if (doFormat) {
-            for (const range of ranges) {
-                const element = this.#reformatRange(range, localName, 'replace');
-                
-                for (const attribute in attributes)
-                    element.setAttribute(attribute, attributes[attribute]);
-
-                if (element instanceof HTMLAnchorElement && element.dataset.href)
-                    element.addEventListener('keydown', event => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        
-                        if (event.key === 'Enter' && ModifierKeys.inEvent(event, ModifierKeys.CTRL))
-                            window.open(element.dataset.href, '_blank');
-                    });
-            }
+        if (!this.#checkRanges(localName, ranges)) {
+            for (const range of ranges)
+                this.#reformatRange(range, localName, 'replace');
             return;
         }
 
