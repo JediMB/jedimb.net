@@ -24,7 +24,7 @@ export default class ContentEditable extends HTMLElement {
     #toolbar;
     /** @type {Object.<string, HTMLButtonElement>} */ #tagButtons = {};
 
-    #blurDisabled = false;
+    #modalAccess = false;
 
     #allowedContentTypes;
     #subContentType;
@@ -195,7 +195,7 @@ export default class ContentEditable extends HTMLElement {
 
         this.addEventListener('blur', event => {
             event.stopPropagation();
-            if (this.#blurDisabled)
+            if (this.#modalAccess)
                 return;
 
             this.#deactivate();
@@ -233,6 +233,7 @@ export default class ContentEditable extends HTMLElement {
 
     /** @param {HTMLElement} [element=null]  */
     #activate(element = null) {
+        /** @type {HTMLElement} */
         const newEditable = element ?? (
             this.#subContentType
                 ? this.#content.firstChild
@@ -253,6 +254,7 @@ export default class ContentEditable extends HTMLElement {
         this.#clipboard.setSubContainer(subContainer);
         this.#formatter.setSubContainer(subContainer);
         
+        this.#handleSelectionChange();
         document.addEventListener('selectionchange', this.#handleSelectionChange);
         newEditable.addEventListener('keydown', this.#handleKeyboardCommands);
     }
@@ -427,6 +429,9 @@ export default class ContentEditable extends HTMLElement {
     }
 
     #handleSelectionChange = () => {
+        if (this.#modalAccess)
+            return;
+
         for (const tag in this.#tagButtons) {
             this.#tagButtons[tag].classList.toggle('active',
                 this.#formatter.checkTag(tag)
@@ -578,7 +583,7 @@ export default class ContentEditable extends HTMLElement {
 
             const ranges = this.#formatter.getRanges(selection);
 
-            this.#blurDisabled = true;
+            this.#modalAccess = true;
             modalPopupComponent.create({
                 title: 'Add link',
                 inputs: [
@@ -596,12 +601,23 @@ export default class ContentEditable extends HTMLElement {
                             'data-title': inputData.get('title').toString(),
                             'data-aria-label': inputData.get('title').toString()
                         });
-                        this.#blurDisabled = false;
+                        this.#modalAccess = false;
+                        
+                        const range = document.createRange();
+                        
+                        if (contentLinks.length)
+                            range.setStartAfter(contentLinks[0]);
+                        else
+                            range.setStart(this.#editable, 0);
+                        range.collapse(true);
+                        const text = document.createTextNode('');
+                        range.insertNode(text);
+                        selection.setPosition(text, 0);
                     } },
                     { type: 'secondary', text: 'Cancel', noValidation: true, quickCancel: true, callbackFn: (_) => {
                         selection.removeAllRanges();
                         selection.addRange(savedRange);
-                        this.#blurDisabled = false;
+                        this.#modalAccess = false;
                     } }
                 ]
             });
