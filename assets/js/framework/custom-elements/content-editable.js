@@ -118,6 +118,14 @@ export default class ContentEditable extends HTMLElement {
         this.#shadowRoot.adoptedStyleSheets.push(this.#placeholderStyleSheet);
     }
 
+    connectedCallback() {
+        if (this.childNodes.length) {
+            this.#content.replaceChildren(...this.childNodes);
+        }
+    }
+
+    disconnectedCallback() {}
+
     /** @param  {...Node} nodes */
     appendWithin(...nodes) {
         if (!nodes?.length)

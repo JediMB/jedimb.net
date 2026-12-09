@@ -1625,6 +1625,14 @@ class ContentEditable extends HTMLElement {
         this.#shadowRoot.adoptedStyleSheets.push(this.#placeholderStyleSheet);
     }
 
+    connectedCallback() {
+        if (this.childNodes.length) {
+            this.#content.replaceChildren(...this.childNodes);
+        }
+    }
+
+    disconnectedCallback() {}
+
     /** @param  {...Node} nodes */
     appendWithin(...nodes) {
         if (!nodes?.length)
@@ -4855,9 +4863,9 @@ customElements.define('content-input', ContentInputElement);
 class ContentListElement extends ContentEditable {
     constructor() { super(['ul', 'ol', 'menu'], 'li'); }
 
-    connectedCallback() { }
+    connectedCallback() { super.connectedCallback(); }
 
-    disconnectedCallback() {}
+    disconnectedCallback() { super.disconnectedCallback(); }
 
     /** @param {'ul'|'ol'|'menu'} localName  */
     setType(localName) { super.setType(localName); }
@@ -4877,9 +4885,9 @@ customElements.define('content-list', ContentListElement);
 class ContentTextElement extends ContentEditable {
     constructor() { super(['div', 'p']); }
 
-    connectedCallback() {}
+    connectedCallback() { super.connectedCallback(); }
 
-    disconnectedCallback() {}
+    disconnectedCallback() { super.disconnectedCallback(); }
 
     /** @param {'div'|'p'} localName  */
     setType(localName) { super.setType(localName); }

@@ -3,9 +3,9 @@ import ContentEditable from "/js/framework/custom-elements/content-editable.js";
 export default class ContentTextElement extends ContentEditable {
     constructor() { super(['div', 'p']); }
 
-    connectedCallback() {}
+    connectedCallback() { super.connectedCallback(); }
 
-    disconnectedCallback() {}
+    disconnectedCallback() { super.disconnectedCallback(); }
 
     /** @param {'div'|'p'} localName  */
     setType(localName) { super.setType(localName); }
