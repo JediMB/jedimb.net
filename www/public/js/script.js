@@ -1689,20 +1689,8 @@ class ContentEditable extends HTMLElement {
         content.addEventListener('click', event => {
             const content = this.#content;
 
-            if (!this.#subContentType) {
-                // if (event.target === content) {
-                //     const after = content.lastChild;
-
-                //     if (after instanceof Text && !after.textContent.trim() && after.previousSibling instanceof ContentLinkElement) {
-                //         const text = document.createTextNode('');
-                //         after.before(text);
-                //         getSelection().setPosition(text, 0);
-                //     }
-                // }
-
-                this.#activate();
-                return;
-            }
+            if (!this.#subContentType)
+                return this.#activate({ event });
             
             const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
 
@@ -1714,7 +1702,7 @@ class ContentEditable extends HTMLElement {
             event.stopPropagation();
 
             if (!this.#subContentType)    
-                return this.#activate();
+                return this.#activate({ event });
             
             const childTarget = Array.from(this.#content.children).find(element => element.contains(event.target));
             
@@ -1760,8 +1748,15 @@ class ContentEditable extends HTMLElement {
         this.#shadowRoot.adoptedStyleSheets.push(stylesheet);
     }
 
-    /** @param {HTMLElement} [element=null]  */
-    #activate(element = null) {
+    
+    /**
+     * 
+     * @param {object} param0 
+     * @param {HTMLElement} [param0.element]
+     * @param {Event} [param0.event]
+     * @returns 
+     */
+    #activate({element, event} = {}) {
         /** @type {HTMLElement} */
         const newEditable = element ?? (
             this.#subContentType
@@ -1781,7 +1776,7 @@ class ContentEditable extends HTMLElement {
 
         const contentLinks = newEditable.querySelectorAll(customElements.getName(ContentLinkElement));
         for (const link of contentLinks) {
-            console.log(link);
+            
             if ( !link.previousSibling
                 || (link.previousSibling instanceof Text && !link.previousSibling.textContent.trim())
                 || link.previousSibling instanceof ContentLinkElement ) {
@@ -1797,6 +1792,22 @@ class ContentEditable extends HTMLElement {
                 span.append(document.createTextNode(''));
                 link.after(span);
             }
+        }
+
+        const selection = getSelection();
+        if (selection.anchorNode === this.#content) {
+            let lastChild = this.#content.lastChild;
+            while (lastChild.lastChild) {
+                lastChild = lastChild.lastChild;
+            }
+            
+            if (lastChild instanceof HTMLElement) {
+                const text = document.createTextNode('');
+                lastChild.append(text);
+                lastChild = text;
+            }
+
+            selection.setPosition(lastChild, lastChild.textContent.length);
         }
         
         const subContainer = this.#subContentType ? newEditable : null;
@@ -1842,11 +1853,10 @@ class ContentEditable extends HTMLElement {
 
     #deactivate() {
         const editable = this.#editable;
+        this.#editable = null;
 
         if (!editable)
             return;
-
-        this.#editable = null;
 
         if (editable.contentEditable === ContentEditable.INHERIT)
             return;
@@ -1866,6 +1876,11 @@ class ContentEditable extends HTMLElement {
 
             if (!element.textContent.length && this.#isNonVoidElement(element)) {
                 element.remove();
+                return;
+            }
+
+            if (!this.#validInlineTags.includes(element.localName)) {
+                element.replaceWith(...element.childNodes);
                 return;
             }
 
@@ -1917,7 +1932,7 @@ class ContentEditable extends HTMLElement {
         else if (element.localName !== this.#subContentType)
             return console.error('#focusWithin() called with an invalid element');
 
-        this.#activate(element);
+        this.#activate({ element });
         element.focus();
 
         if (!positionData)

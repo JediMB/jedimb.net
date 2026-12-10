@@ -58,7 +58,7 @@ define('INPUT_LENGTH', [
     'constant_value' => [ 'min' => 1, 'max' => 512 ]
 ]);
 
-define('EDITOR_ALLOWED_INLINE_TAGS', [ 'a', 'b', 'i', 's', 'u', 'br' ]);
+define('EDITOR_ALLOWED_INLINE_TAGS', [ 'b', 'content-link', 'i', 's', 'u', 'br' ]);
 define('EDITOR_ALLOWED_BLOCK_TAGS', [
     'h2', 'h3', 'h4', 'h5', 'h6',
     'div', 'p', 'hr', 'img-gallery', 'img-wrapper'
