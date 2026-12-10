@@ -1,5 +1,6 @@
 import ContentContainerElement from "/js/custom-elements/content-editor/content-container-element.js";
 import ContentDividerElement from "/js/custom-elements/content-editor/content-divider-element.js";
+import ContentEditable from "/js/framework/custom-elements/content-editable.js";
 import ContentListElement from "/js/custom-elements/content-editor/content-list-element.js";
 import ContentTextElement from "/js/custom-elements/content-editor/content-text-element.js";
 import ContentToolbarElement from "/js/custom-elements/content-editor/content-toolbar-element.js";
@@ -109,19 +110,16 @@ export default class ContentEditorComponent extends HTMLElement {
             this.#toolbar.updateConfiguration();
         });
 
-        this.addEventListener('content-text',
+        this.addEventListener(ContentEditorComponent.TEXT_NAME,
             /** @param {CustomEvent<{ after: boolean, contents: DocumentFragment }>} event */
             event => {
                 event.stopPropagation();
                 /** @type {HTMLElement} */
                 const source = event.target;
 
-                /** @type {ContentTextElement} */
-                const contentText = document.createElement(ContentEditorComponent.TEXT_NAME);
-                contentText.setValidInlineTags(this.#validInlineTags);
-                contentText.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
-                if (event.detail?.contents)
-                    contentText.appendWithin(event.detail.contents);
+                const contentText = this.#createEditableContent(
+                    'text', { contents: event.detail?.contents }
+                );
 
                 if (source === this.#toolbar && source.parentElement === this) {
                     this.#insertNewContainer('beforebegin', source, contentText);
@@ -139,16 +137,14 @@ export default class ContentEditorComponent extends HTMLElement {
             }
         );
 
-        this.addEventListener('content-list', /** @param {CustomEvent<'ordered'|'unordered'} event */
+        this.addEventListener(ContentEditorComponent.LIST_NAME,
+            /** @param {CustomEvent<{ type: 'ul'|'ol' }} event */
             event => {
                 event.stopPropagation();
-                /** @type {ContentListElement} */
-                const contentList = document.createElement(ContentEditorComponent.LIST_NAME);
-                contentList.setValidInlineTags(this.#validInlineTags);
-                contentList.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
-
-                if (event.detail === 'ordered')
-                    contentList.setType('ol');
+                
+                const contentList = this.#createEditableContent(
+                    'list', { altType: event.detail?.type }
+                );
 
                 if (this.#toolbar.parentElement === this) {
                     this.#insertNewContainer('beforebegin', this.#toolbar, contentList);
@@ -178,6 +174,42 @@ export default class ContentEditorComponent extends HTMLElement {
         }
 
         console.error('Parameter "text" is not of string type');
+    }
+
+
+    /**
+     * @param {'text'|'list'} type 
+     * @param {object} param1
+     * @param {DocumentFragment} [param1.contents] 
+     * @param {string} [param1.altType]
+     * @returns {ContentEditable|null}
+     */
+    #createEditableContent(type, { contents, altType } = {}) {
+        /** @type {ContentEditable} */
+        let editable = null;
+
+        switch (type) {
+            case 'text':
+                editable = document.createElement(ContentEditorComponent.TEXT_NAME);
+                break;
+            case 'list':
+                editable = document.createElement(ContentEditorComponent.LIST_NAME);
+                break;
+        }
+
+        if (!editable)
+            return null;
+
+        editable.setValidInlineTags(this.#validInlineTags);
+        editable.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
+
+        if (altType)
+            editable.setType(altType);
+
+        if (contents)
+            editable.appendWithin(contents);
+
+        return editable;
     }
 
     /** 

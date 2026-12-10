@@ -39,9 +39,9 @@ export default class ContentToolbarElement extends HTMLElement {
         this.#addClickEvent(this.#btnText, 'content-text');
 
         this.#btnListUnordered = this.#attachNewSvgButton({title: 'Add a bullet list', symbolId: '#svg-list-unordered' });
-        this.#addClickEvent(this.#btnListUnordered, 'content-list', () => 'unordered');
+        this.#addClickEvent(this.#btnListUnordered, 'content-list', () => ({ type: 'ul' }));
         this.#btnListOrdered = this.#attachNewSvgButton({title: 'Add a numbered list', symbolId: '#svg-list-ordered'});
-        this.#addClickEvent(this.#btnListOrdered, 'content-list', () => 'ordered');
+        this.#addClickEvent(this.#btnListOrdered, 'content-list', () => ({ type: 'ol' }));
 
         this.#btnDirection = this.#attachNewSvgButton(
             {title: 'Change content to side-by-side', symbolId: '#svg-content-columns'},

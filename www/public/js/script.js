@@ -1316,9 +1316,9 @@ class ContentToolbarElement extends HTMLElement {
         this.#addClickEvent(this.#btnText, 'content-text');
 
         this.#btnListUnordered = this.#attachNewSvgButton({title: 'Add a bullet list', symbolId: '#svg-list-unordered' });
-        this.#addClickEvent(this.#btnListUnordered, 'content-list', () => 'unordered');
+        this.#addClickEvent(this.#btnListUnordered, 'content-list', () => ({ type: 'ul' }));
         this.#btnListOrdered = this.#attachNewSvgButton({title: 'Add a numbered list', symbolId: '#svg-list-ordered'});
-        this.#addClickEvent(this.#btnListOrdered, 'content-list', () => 'ordered');
+        this.#addClickEvent(this.#btnListOrdered, 'content-list', () => ({ type: 'ol' }));
 
         this.#btnDirection = this.#attachNewSvgButton(
             {title: 'Change content to side-by-side', symbolId: '#svg-content-columns'},
@@ -6178,6 +6178,11 @@ customElements.define('account-menu-component', AccountMenuComponent);
 
 
 
+/* IMPORT: /js/framework/custom-elements/content-editable.js */
+
+
+
+
 /* IMPORT: /js/custom-elements/content-editor/content-list-element.js */
 
 
@@ -6305,19 +6310,16 @@ class ContentEditorComponent extends HTMLElement {
             this.#toolbar.updateConfiguration();
         });
 
-        this.addEventListener('content-text',
+        this.addEventListener(ContentEditorComponent.TEXT_NAME,
             /** @param {CustomEvent<{ after: boolean, contents: DocumentFragment }>} event */
             event => {
                 event.stopPropagation();
                 /** @type {HTMLElement} */
                 const source = event.target;
 
-                /** @type {ContentTextElement} */
-                const contentText = document.createElement(ContentEditorComponent.TEXT_NAME);
-                contentText.setValidInlineTags(this.#validInlineTags);
-                contentText.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
-                if (event.detail?.contents)
-                    contentText.appendWithin(event.detail.contents);
+                const contentText = this.#createEditableContent(
+                    'text', { contents: event.detail?.contents }
+                );
 
                 if (source === this.#toolbar && source.parentElement === this) {
                     this.#insertNewContainer('beforebegin', source, contentText);
@@ -6335,16 +6337,14 @@ class ContentEditorComponent extends HTMLElement {
             }
         );
 
-        this.addEventListener('content-list', /** @param {CustomEvent<'ordered'|'unordered'} event */
+        this.addEventListener(ContentEditorComponent.LIST_NAME,
+            /** @param {CustomEvent<{ type: 'ul'|'ol' }} event */
             event => {
                 event.stopPropagation();
-                /** @type {ContentListElement} */
-                const contentList = document.createElement(ContentEditorComponent.LIST_NAME);
-                contentList.setValidInlineTags(this.#validInlineTags);
-                contentList.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
-
-                if (event.detail === 'ordered')
-                    contentList.setType('ol');
+                
+                const contentList = this.#createEditableContent(
+                    'list', { altType: event.detail?.type }
+                );
 
                 if (this.#toolbar.parentElement === this) {
                     this.#insertNewContainer('beforebegin', this.#toolbar, contentList);
@@ -6374,6 +6374,42 @@ class ContentEditorComponent extends HTMLElement {
         }
 
         console.error('Parameter "text" is not of string type');
+    }
+
+
+    /**
+     * @param {'text'|'list'} type 
+     * @param {object} param1
+     * @param {DocumentFragment} [param1.contents] 
+     * @param {string} [param1.altType]
+     * @returns {ContentEditable|null}
+     */
+    #createEditableContent(type, { contents, altType } = {}) {
+        /** @type {ContentEditable} */
+        let editable = null;
+
+        switch (type) {
+            case 'text':
+                editable = document.createElement(ContentEditorComponent.TEXT_NAME);
+                break;
+            case 'list':
+                editable = document.createElement(ContentEditorComponent.LIST_NAME);
+                break;
+        }
+
+        if (!editable)
+            return null;
+
+        editable.setValidInlineTags(this.#validInlineTags);
+        editable.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
+
+        if (altType)
+            editable.setType(altType);
+
+        if (contents)
+            editable.appendWithin(contents);
+
+        return editable;
     }
 
     /** 
