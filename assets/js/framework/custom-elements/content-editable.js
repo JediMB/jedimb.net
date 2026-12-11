@@ -13,6 +13,8 @@ export default class ContentEditable extends HTMLElement {
     static FALSE = Object.freeze('false');
     static PLAINTEXT_ONLY = Object.freeze('plaintext-only');
 
+    #isSetup = false;
+
     #clipboard;
     /** @type {HTMLElement} */ #content;
     /** @type {HTMLElement} */ #editable;
@@ -28,8 +30,10 @@ export default class ContentEditable extends HTMLElement {
 
     #allowedContentTypes;
     #subContentType;
+
     #advancedMode;
-    /** @type {string[]} */ #validInlineTags = [];
+    /** @type {Object.<string, { name: string, attributes: string[] }>} */ #validInlineTags = {};
+    /** @type {Object.<string, { name: string, attributes: string[] }>} */ #validBlockTags = {};
 
     get contentType() { return this.#content.localName; }
     get contentHTML() { return this.#content.innerHTML; }
@@ -61,7 +65,6 @@ export default class ContentEditable extends HTMLElement {
 
         this.#toolbar = document.createElement('editable-toolbar');
         this.#shadowRoot.append(this.#toolbar);
-        this.#setupToolbar();
 
         this._addCSS(`
             :focus-visible,
@@ -83,22 +86,30 @@ export default class ContentEditable extends HTMLElement {
                 }
             }
 
-            editable-toolbar,
-            toolbar-group {
+            editable-toolbar {
                 display: none;
-                width: fit-content;
-                height: fit-content;
-                padding: var(--size-s);
-                gap: var(--size-xs);
+                gap: var(--size-s);
             }
             
             toolbar-group {
                 display: block flex;
+                gap: var(--size-xs);
+            }
+
+            editable-toolbar,
+            toolbar-group {
+                width: fit-content;
+                height: fit-content;
+                padding-block: var(--size-s);
             }
 
             editable-toolbar:focus-within,
             :is(${this.#allowedContentTypes.join(', ')}):focus-within + editable-toolbar {
                 display: block flex;
+            }
+
+            select {
+                font-size: var(--size-m);
             }
 
             button {
@@ -124,9 +135,16 @@ export default class ContentEditable extends HTMLElement {
     }
 
     connectedCallback() {
+        if (this.#isSetup)
+            return;
+
         if (this.childNodes.length) {
             this.#content.replaceChildren(...this.childNodes);
         }
+
+        this.#setupToolbar();
+
+        this.#isSetup = true;
     }
 
     disconnectedCallback() {}
@@ -233,9 +251,13 @@ export default class ContentEditable extends HTMLElement {
         });
     }
 
-    /** @param {string[]} validInlineTags  */
-    setValidInlineTags(validInlineTags) {
-        this.#validInlineTags = [...validInlineTags];
+    /** 
+     * @param {Object.<string, { name: string, attributes: string[] }>} validInlineTags 
+     * @param {Object.<string, { name: string, attributes: string[] }>} validBlockTags 
+     */
+    setValidInlineTags(validInlineTags, validBlockTags) {
+        this.#validInlineTags = validInlineTags;
+        this.#validBlockTags = validBlockTags;
         this.#clipboard.setValidInlineTags(validInlineTags);
     }
 
@@ -438,15 +460,22 @@ export default class ContentEditable extends HTMLElement {
                 return;
             }
 
-            if (!this.#validInlineTags.includes(element.localName)) {
+            const elementName = element.localName;
+
+            if (!Object.hasOwn(this.#validInlineTags, elementName)) {
                 element.replaceWith(...element.childNodes);
                 return;
             }
 
-            element.querySelectorAll(element.localName)
+            for (const { localName: attribute } of element.attributes) {
+                if (!this.#validInlineTags[elementName].attributes.includes(attribute))
+                    element.removeAttribute(attribute);
+            }
+
+            element.querySelectorAll(elementName)
                 .forEach(match => match.replaceWith(...match.childNodes));
 
-            while (element.localName === element.nextElementSibling?.localName) {
+            while (elementName === element.nextElementSibling?.localName) {
                 const inbetweeners = [];
                 let searchNode = element.nextSibling;
 
@@ -738,12 +767,21 @@ export default class ContentEditable extends HTMLElement {
     }
 
     #setupToolbar() {
-        /*
-            TODO:
-            - Dropdown that lets you choose between the different content types
-        */
-
         const formatting = document.createElement('toolbar-group');
+
+        if (this.#allowedContentTypes.length > 1) {
+            const select = document.createElement('select');
+
+            for (const type of this.#allowedContentTypes) {
+                const option = document.createElement('option');
+                option.value = type;
+                option.textContent = this.#validBlockTags[type]?.name ?? type;
+                select.append(option);
+            }
+            
+            formatting.append(select);
+        }
+
         const tagButtons = this.#tagButtons;
 
         tagButtons['b'] = this.#attachNewSvgButton({

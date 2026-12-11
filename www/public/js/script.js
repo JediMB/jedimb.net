@@ -10,11 +10,11 @@
 class ContentClipboardManager {
     /** @type {HTMLElement} */ #container;
     /** @type {HTMLElement} */ #subContainer = null;
-    /** @type {string[]} */ #validInlineTags = [];
+    /** @type {Object.<string, { name: string, attributes: string[] }>} */ #validInlineTags = {};
 
     /**
      * @param {HTMLElement} container 
-     * @param {string[]} validInlineTags 
+     * @param {Object.<string, { name: string, attributes: string[] }>} validInlineTags 
      */
     constructor(container, validInlineTags) {
         this.#pasteEvent = this.#pasteEvent.bind(this);
@@ -22,7 +22,7 @@ class ContentClipboardManager {
         this.#container = container;
 
         if (validInlineTags)
-            this.#validInlineTags = [...validInlineTags];
+            this.#validInlineTags = validInlineTags;
 
         this.#container.addEventListener('paste', this.#pasteEvent);
     }
@@ -44,9 +44,9 @@ class ContentClipboardManager {
         this.#subContainer = subContainer;
     }
 
-    /** @param {string[]} newInlineTags  */
+    /** @param {Object.<string, { name: string, attributes: string[] }>} newInlineTags  */
     setValidInlineTags(newInlineTags) {
-        this.#validInlineTags = [...newInlineTags];
+        this.#validInlineTags = newInlineTags;
     }
 
     /**
@@ -67,8 +67,9 @@ class ContentClipboardManager {
                 continue;
             }
 
-            for (const attribute of element.attributes) {
-                element.removeAttributeNode(attribute);
+            for (const { localName: attribute } of element.attributes) {
+                if (!this.#validInlineTags[element.localName].attributes.includes(attribute))
+                    element.removeAttribute(attribute);
             }
         }
 
@@ -1520,6 +1521,8 @@ class ContentEditable extends HTMLElement {
     static FALSE = Object.freeze('false');
     static PLAINTEXT_ONLY = Object.freeze('plaintext-only');
 
+    #isSetup = false;
+
     #clipboard;
     /** @type {HTMLElement} */ #content;
     /** @type {HTMLElement} */ #editable;
@@ -1535,8 +1538,10 @@ class ContentEditable extends HTMLElement {
 
     #allowedContentTypes;
     #subContentType;
+
     #advancedMode;
-    /** @type {string[]} */ #validInlineTags = [];
+    /** @type {Object.<string, { name: string, attributes: string[] }>} */ #validInlineTags = {};
+    /** @type {Object.<string, { name: string, attributes: string[] }>} */ #validBlockTags = {};
 
     get contentType() { return this.#content.localName; }
     get contentHTML() { return this.#content.innerHTML; }
@@ -1568,7 +1573,6 @@ class ContentEditable extends HTMLElement {
 
         this.#toolbar = document.createElement('editable-toolbar');
         this.#shadowRoot.append(this.#toolbar);
-        this.#setupToolbar();
 
         this._addCSS(`
             :focus-visible,
@@ -1590,22 +1594,30 @@ class ContentEditable extends HTMLElement {
                 }
             }
 
-            editable-toolbar,
-            toolbar-group {
+            editable-toolbar {
                 display: none;
-                width: fit-content;
-                height: fit-content;
-                padding: var(--size-s);
-                gap: var(--size-xs);
+                gap: var(--size-s);
             }
             
             toolbar-group {
                 display: block flex;
+                gap: var(--size-xs);
+            }
+
+            editable-toolbar,
+            toolbar-group {
+                width: fit-content;
+                height: fit-content;
+                padding-block: var(--size-s);
             }
 
             editable-toolbar:focus-within,
             :is(${this.#allowedContentTypes.join(', ')}):focus-within + editable-toolbar {
                 display: block flex;
+            }
+
+            select {
+                font-size: var(--size-m);
             }
 
             button {
@@ -1631,9 +1643,16 @@ class ContentEditable extends HTMLElement {
     }
 
     connectedCallback() {
+        if (this.#isSetup)
+            return;
+
         if (this.childNodes.length) {
             this.#content.replaceChildren(...this.childNodes);
         }
+
+        this.#setupToolbar();
+
+        this.#isSetup = true;
     }
 
     disconnectedCallback() {}
@@ -1740,9 +1759,13 @@ class ContentEditable extends HTMLElement {
         });
     }
 
-    /** @param {string[]} validInlineTags  */
-    setValidInlineTags(validInlineTags) {
-        this.#validInlineTags = [...validInlineTags];
+    /** 
+     * @param {Object.<string, { name: string, attributes: string[] }>} validInlineTags 
+     * @param {Object.<string, { name: string, attributes: string[] }>} validBlockTags 
+     */
+    setValidInlineTags(validInlineTags, validBlockTags) {
+        this.#validInlineTags = validInlineTags;
+        this.#validBlockTags = validBlockTags;
         this.#clipboard.setValidInlineTags(validInlineTags);
     }
 
@@ -1945,15 +1968,22 @@ class ContentEditable extends HTMLElement {
                 return;
             }
 
-            if (!this.#validInlineTags.includes(element.localName)) {
+            const elementName = element.localName;
+
+            if (!Object.hasOwn(this.#validInlineTags, elementName)) {
                 element.replaceWith(...element.childNodes);
                 return;
             }
 
-            element.querySelectorAll(element.localName)
+            for (const { localName: attribute } of element.attributes) {
+                if (!this.#validInlineTags[elementName].attributes.includes(attribute))
+                    element.removeAttribute(attribute);
+            }
+
+            element.querySelectorAll(elementName)
                 .forEach(match => match.replaceWith(...match.childNodes));
 
-            while (element.localName === element.nextElementSibling?.localName) {
+            while (elementName === element.nextElementSibling?.localName) {
                 const inbetweeners = [];
                 let searchNode = element.nextSibling;
 
@@ -2245,12 +2275,21 @@ class ContentEditable extends HTMLElement {
     }
 
     #setupToolbar() {
-        /*
-            TODO:
-            - Dropdown that lets you choose between the different content types
-        */
-
         const formatting = document.createElement('toolbar-group');
+
+        if (this.#allowedContentTypes.length > 1) {
+            const select = document.createElement('select');
+
+            for (const type of this.#allowedContentTypes) {
+                const option = document.createElement('option');
+                option.value = type;
+                option.textContent = this.#validBlockTags[type]?.name ?? type;
+                select.append(option);
+            }
+            
+            formatting.append(select);
+        }
+
         const tagButtons = this.#tagButtons;
 
         tagButtons['b'] = this.#attachNewSvgButton({
@@ -5025,7 +5064,7 @@ customElements.define('content-input', ContentInputElement);
 
 
 class ContentListElement extends ContentEditable {
-    constructor() { super(['ul', 'ol', 'menu'], 'li'); }
+    constructor() { super(['ul', 'ol'], 'li'); }
 
     connectedCallback() { super.connectedCallback(); }
 
@@ -6255,7 +6294,8 @@ class ContentEditorComponent extends HTMLElement {
 
     #headingText = new Emitter('');
     /** @type {1|2|3|4|5|6} */ #baseHeadingLevel;
-    /** @type {string[]} */ #validInlineTags;
+    /** @type {Object.<string, { name: string, attributes: string[] }>} */ #validInlineTags;
+    /** @type {Object.<string, { name: string, attributes: string[] }>} */ #validBlockTags;
     #placeholders = { regular: '', focused: '' };
 
     /** @type {HTMLHeadingElement} */ #heading;
@@ -6267,11 +6307,8 @@ class ContentEditorComponent extends HTMLElement {
     connectedCallback() {
         this.setAttribute('tabindex', '0');
 
-        const validInlineTags = JSON.parse(this.dataset.validInlineTags.replaceAll("'", '"') ?? '[]');
-        this.#validInlineTags = Array.isArray(validInlineTags)
-            ? validInlineTags
-            : [];
-        
+        this.#validInlineTags = JSON.parse(this.dataset.validInlineTags) ?? {};
+        this.#validBlockTags = JSON.parse(this.dataset.validBlockTags) ?? {};
         this.#baseHeadingLevel = Math.min(Math.max(Math.floor(Number(this.dataset.headingBaseLevel)), 1), 6);
         this.#heading = document.createElement(`h${this.#baseHeadingLevel}`);
         this.prepend(this.#heading);
@@ -6439,7 +6476,7 @@ class ContentEditorComponent extends HTMLElement {
         if (!editable)
             return null;
 
-        editable.setValidInlineTags(this.#validInlineTags);
+        editable.setValidInlineTags(this.#validInlineTags, this.#validBlockTags);
         editable.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
 
         if (altType)

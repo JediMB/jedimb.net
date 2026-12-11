@@ -58,10 +58,28 @@ define('INPUT_LENGTH', [
     'constant_value' => [ 'min' => 1, 'max' => 512 ]
 ]);
 
-define('EDITOR_ALLOWED_INLINE_TAGS', [ 'b', 'content-link', 'i', 's', 'u', 'br' ]);
+
+define('EDITOR_ALLOWED_INLINE_TAGS', [
+    'b' => [ 'name' => 'Bold' ],
+    'content-link' => [ 'name' => 'Hyperlink', 'attributes' => [ 'data-href', 'data-title', 'data-aria-label' ] ],
+    'i' => [ 'name' => 'Italics' ],
+    's' => [ 'name' => 'Strikethrough' ],
+    'u' => [ 'name' => 'Underline' ],
+    'br' => [ 'name' => 'Line break' ]
+]);
 define('EDITOR_ALLOWED_BLOCK_TAGS', [
-    'h2', 'h3', 'h4', 'h5', 'h6',
-    'div', 'p', 'hr', 'img-gallery', 'img-wrapper'
+    'div' => [ 'name' => 'Text' ],
+    'h2' => [ 'name' => 'Heading 2' ],
+    'h3' => [ 'name' => 'Heading 3' ],
+    'h4' => [ 'name' => 'Heading 4' ],
+    'h5' => [ 'name' => 'Heading 5' ],
+    'h6' => [ 'name' => 'Heading 6' ],
+    'hr' => [ 'name' => 'Horizontal rule' ],
+    'img-gallery' => [ 'name' => 'Image gallery' ],
+    'img-wrapper' => [ 'name' => 'Image wrapper' ],
+    'ol' => [ 'name' => 'Ordered list' ],
+    'p' => [ 'name' => 'Paragraph' ],
+    'ul' => [ 'name' => 'Unordered list' ]
 ]);
 
 define('REGEX_PATH_WITH_PAGE', '/^(?:(.+)\/)?(\d{1,7})\/?$/');

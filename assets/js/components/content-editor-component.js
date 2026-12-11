@@ -16,7 +16,8 @@ export default class ContentEditorComponent extends HTMLElement {
 
     #headingText = new Emitter('');
     /** @type {1|2|3|4|5|6} */ #baseHeadingLevel;
-    /** @type {string[]} */ #validInlineTags;
+    /** @type {Object.<string, { name: string, attributes: string[] }>} */ #validInlineTags;
+    /** @type {Object.<string, { name: string, attributes: string[] }>} */ #validBlockTags;
     #placeholders = { regular: '', focused: '' };
 
     /** @type {HTMLHeadingElement} */ #heading;
@@ -28,11 +29,8 @@ export default class ContentEditorComponent extends HTMLElement {
     connectedCallback() {
         this.setAttribute('tabindex', '0');
 
-        const validInlineTags = JSON.parse(this.dataset.validInlineTags.replaceAll("'", '"') ?? '[]');
-        this.#validInlineTags = Array.isArray(validInlineTags)
-            ? validInlineTags
-            : [];
-        
+        this.#validInlineTags = JSON.parse(this.dataset.validInlineTags) ?? {};
+        this.#validBlockTags = JSON.parse(this.dataset.validBlockTags) ?? {};
         this.#baseHeadingLevel = Math.min(Math.max(Math.floor(Number(this.dataset.headingBaseLevel)), 1), 6);
         this.#heading = document.createElement(`h${this.#baseHeadingLevel}`);
         this.prepend(this.#heading);
@@ -200,7 +198,7 @@ export default class ContentEditorComponent extends HTMLElement {
         if (!editable)
             return null;
 
-        editable.setValidInlineTags(this.#validInlineTags);
+        editable.setValidInlineTags(this.#validInlineTags, this.#validBlockTags);
         editable.setPlaceholderText(this.#placeholders.regular, this.#placeholders.focused);
 
         if (altType)

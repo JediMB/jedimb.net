@@ -1,7 +1,7 @@
 import ContentEditable from "/js/framework/custom-elements/content-editable.js";
 
 export default class ContentListElement extends ContentEditable {
-    constructor() { super(['ul', 'ol', 'menu'], 'li'); }
+    constructor() { super(['ul', 'ol'], 'li'); }
 
     connectedCallback() { super.connectedCallback(); }
 

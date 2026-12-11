@@ -18,7 +18,8 @@ use App\Utils\CSSRenderer;
     data-heading-base-level="2"
     data-placeholder="Click here to input text..."
     data-placeholder-focused="Start typing to input text..."
-    data-valid-inline-tags="<?= str_replace('"', "'", json_encode(EDITOR_ALLOWED_INLINE_TAGS)) ?>"
+    data-valid-inline-tags="<?= htmlspecialchars(json_encode(EDITOR_ALLOWED_INLINE_TAGS)) ?>"
+    data-valid-block-tags="<?= htmlspecialchars(json_encode(EDITOR_ALLOWED_BLOCK_TAGS)) ?>"
 ></content-editor-component>
 <div></div>
 <div></div>

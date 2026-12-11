@@ -1,11 +1,11 @@
 export default class ContentClipboardManager {
     /** @type {HTMLElement} */ #container;
     /** @type {HTMLElement} */ #subContainer = null;
-    /** @type {string[]} */ #validInlineTags = [];
+    /** @type {Object.<string, { name: string, attributes: string[] }>} */ #validInlineTags = {};
 
     /**
      * @param {HTMLElement} container 
-     * @param {string[]} validInlineTags 
+     * @param {Object.<string, { name: string, attributes: string[] }>} validInlineTags 
      */
     constructor(container, validInlineTags) {
         this.#pasteEvent = this.#pasteEvent.bind(this);
@@ -13,7 +13,7 @@ export default class ContentClipboardManager {
         this.#container = container;
 
         if (validInlineTags)
-            this.#validInlineTags = [...validInlineTags];
+            this.#validInlineTags = validInlineTags;
 
         this.#container.addEventListener('paste', this.#pasteEvent);
     }
@@ -35,9 +35,9 @@ export default class ContentClipboardManager {
         this.#subContainer = subContainer;
     }
 
-    /** @param {string[]} newInlineTags  */
+    /** @param {Object.<string, { name: string, attributes: string[] }>} newInlineTags  */
     setValidInlineTags(newInlineTags) {
-        this.#validInlineTags = [...newInlineTags];
+        this.#validInlineTags = newInlineTags;
     }
 
     /**
@@ -58,8 +58,9 @@ export default class ContentClipboardManager {
                 continue;
             }
 
-            for (const attribute of element.attributes) {
-                element.removeAttributeNode(attribute);
+            for (const { localName: attribute } of element.attributes) {
+                if (!this.#validInlineTags[element.localName].attributes.includes(attribute))
+                    element.removeAttribute(attribute);
             }
         }
 
