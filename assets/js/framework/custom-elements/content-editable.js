@@ -778,6 +778,8 @@ export default class ContentEditable extends HTMLElement {
                 option.textContent = this.#validBlockTags[type]?.name ?? type;
                 select.append(option);
             }
+            select.value = this.contentType;
+            select.addEventListener('change', () => this.setType(select.value));
             
             formatting.append(select);
         }
