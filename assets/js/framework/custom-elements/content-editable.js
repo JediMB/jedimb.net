@@ -315,8 +315,8 @@ export default class ContentEditable extends HTMLElement {
         }
 
         const selection = getSelection();
-        if (selection.anchorNode === this.#content) {
-            let lastChild = this.#content.lastChild;
+        if (selection.anchorNode === newEditable) {
+            let lastChild = newEditable.lastChild;
             while (lastChild.lastChild) {
                 lastChild = lastChild.lastChild;
             }
