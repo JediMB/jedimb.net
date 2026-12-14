@@ -53,6 +53,7 @@ export default class ContentToolbarElement extends HTMLElement {
         this.#addClickEvent(this.#btnListOrdered, 'content-list', () => ({ type: 'ol' }));
         
         this.#btnTable = this.#attachNewSvgButton({title: labels.table, symbolId: '#svg-table'});
+        this.#addClickEvent(this.#btnTable, 'content-table');
 
         this.#btnDirection = this.#attachNewSvgButton(
             {title: labels.content.columns, symbolId: '#svg-content-columns'},

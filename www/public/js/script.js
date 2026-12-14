@@ -1513,6 +1513,7 @@ class ContentToolbarElement extends HTMLElement {
         this.#addClickEvent(this.#btnListOrdered, 'content-list', () => ({ type: 'ol' }));
         
         this.#btnTable = this.#attachNewSvgButton({title: labels.table, symbolId: '#svg-table'});
+        this.#addClickEvent(this.#btnTable, 'content-table');
 
         this.#btnDirection = this.#attachNewSvgButton(
             {title: labels.content.columns, symbolId: '#svg-content-columns'},
@@ -5155,6 +5156,113 @@ class ContentListElement extends ContentEditable {
 customElements.define('content-list', ContentListElement);
 
 
+/* IMPORT: /js/custom-elements/content-editor/content-table-element.js */
+
+
+
+/* IMPORT: /js/utilities/svg.utility.js */
+
+
+
+class ContentTableElement extends HTMLElement {
+    #isSetup = false;
+
+    #shadowRoot;
+    #table;
+
+    #addCaption;
+    #addFirstRow;
+
+    constructor() {
+        super();
+
+        this.#shadowRoot = this.attachShadow({ mode: 'closed' });
+        this.#table = document.createElement('table');
+        this.#shadowRoot.append(this.#table);
+
+        const css = new CSSStyleSheet();
+        css.replaceSync(`
+            caption, tr, td, th {
+                border: 1px solid black;
+                width: 1em;
+                height: 1em;
+            }
+        `);
+        this.#shadowRoot.adoptedStyleSheets.push(css);
+    }
+
+    connectedCallback() { }
+
+    disconnectedCallback() { }
+
+    /**
+     * 
+     * @param {string} captionText 
+     * @param {number} columnCount 
+     * @param {number} rowCount 
+     * @param {boolean} useHead 
+     * @param {boolean} useFoot 
+     */
+    createTable(captionText, columnCount, rowCount, useHead, useFoot) {
+        if (!columnCount || !rowCount)
+            return console.error("Can't create a table without columns and rows");
+
+        const table = document.createElement('table');
+
+        if (captionText) {
+            const caption = document.createElement('caption');
+            caption.contentEditable = 'plaintext-only';
+            caption.textContent = captionText;
+            table.append(caption);
+        }
+
+        if (useHead) {
+            const head = document.createElement('thead');
+            const row = document.createElement('tr');
+            for (let i = 0; i < columnCount; i++) {
+                const cell = document.createElement('th');
+                cell.scope = 'col';
+                cell.contentEditable = 'plaintext-only';
+                row.append(cell);
+            }
+            head.append(row);
+            table.append(head);
+        }
+
+        const body = document.createElement('tbody');
+        for (let r = 0; r < rowCount; r++) {
+            const row = document.createElement('tr');
+            for (let c = 0; c < columnCount; c++) {
+                const cell = document.createElement('td');
+                cell.contentEditable = 'plaintext-only';
+                row.append(cell);
+            }
+            body.append(row);
+        }
+        table.append(body);
+
+        if (useFoot) {
+            const foot = document.createElement('tfoot');
+            const row = document.createElement('tr');
+            for (let i = 0; i < columnCount; i++) {
+                const cell = document.createElement('th');
+                cell.scope = 'col';
+                cell.contentEditable = 'plaintext-only';
+                row.append(cell);
+            }
+            foot.append(row);
+            table.append(foot);
+        }
+
+        this.#table.replaceWith(table);
+        this.#table = table;
+        table.querySelector('td, th, caption').focus();
+    }
+}
+
+customElements.define('content-table', ContentTableElement);
+
+
 /* IMPORT: /js/custom-elements/content-editor/content-text-element.js */
 
 
@@ -6344,6 +6452,11 @@ customElements.define('account-menu-component', AccountMenuComponent);
 
 
 
+/* IMPORT: /js/custom-elements/content-editor/content-table-element.js */
+
+
+
+
 /* IMPORT: /js/custom-elements/content-editor/content-text-element.js */
 
 
@@ -6367,6 +6480,7 @@ class ContentEditorComponent extends HTMLElement {
     static CONTAINER_NAME = customElements.getName(ContentContainerElement);
     static DIVIDER_NAME = customElements.getName(ContentDividerElement);
     static LIST_NAME = customElements.getName(ContentListElement);
+    static TABLE_NAME = customElements.getName(ContentTableElement);
     static TEXT_NAME = customElements.getName(ContentTextElement);
     static TOOLBAR_NAME = customElements.getName(ContentToolbarElement);
 
@@ -6466,6 +6580,64 @@ class ContentEditorComponent extends HTMLElement {
             this.#toolbar.updateConfiguration();
         });
 
+        this.addEventListener(ContentEditorComponent.LIST_NAME,
+            /** @param {CustomEvent<{ type: 'ul'|'ol' }} event */
+            event => {
+                event.stopPropagation();
+                
+                const contentList = this.#createEditableContent(
+                    'list', { altType: event.detail?.type }
+                );
+
+                if (this.#toolbar.parentElement === this) {
+                    this.#insertNewContainer('beforebegin', this.#toolbar, contentList);
+                    contentList.focusWithin();
+                    return;
+                }
+
+                this.#toolbar.before(contentList);
+                this.#toolbar.updateConfiguration();
+                contentList.focusWithin();
+            }
+        );
+
+        this.addEventListener(ContentEditorComponent.TABLE_NAME, event => {
+            event.stopPropagation();
+
+            modalPopupComponent.create({
+                title: 'New table',
+                inputs: [
+                    { type: 'text', labelText: 'Caption:', name: 'caption', optional: true },
+                    { type: 'checkbox', labelText: 'Use table head', name: 'head', optional: true },
+                    { type: 'number', labelText: 'Columns:', name: 'columns', minMax: [0, 100] },
+                    { type: 'number', labelText: 'Rows:', name: 'rows', minMax: [0, 100] },
+                    { type: 'checkbox', labelText: 'Use table foot', name: 'foot', optional: true },
+                ],
+                buttons: [
+                    {  type: 'primary', text: 'Create', callbackFn: (inputData) => {
+                        /** @type {ContentTableElement} */
+                        const contentTable = document.createElement(ContentEditorComponent.TABLE_NAME);
+                        contentTable.createTable(
+                            inputData.get('caption'),
+                            Number(inputData.get('columns')),
+                            Number(inputData.get('rows')),
+                            !!inputData.get('head'),
+                            !!inputData.get('foot')
+                        );
+
+                        if (this.#toolbar.parentElement === this) {
+                            this.#insertNewContainer('beforebegin', this.#toolbar, contentTable);
+                            return;
+                        }
+
+                        this.#toolbar.before(contentTable);
+                        this.#toolbar.updateConfiguration();
+                    }},
+                    { type: 'secondary', text: 'Cancel', noValidation: true, quickCancel: true, callbackFn: () => {} }
+                ]
+            });
+        });
+
         this.addEventListener(ContentEditorComponent.TEXT_NAME,
             /** @param {CustomEvent<{ after: boolean, contents: DocumentFragment }>} event */
             event => {
@@ -6490,27 +6662,6 @@ class ContentEditorComponent extends HTMLElement {
 
                 this.#toolbar.updateConfiguration();
                 contentText.focusWithin();
-            }
-        );
-
-        this.addEventListener(ContentEditorComponent.LIST_NAME,
-            /** @param {CustomEvent<{ type: 'ul'|'ol' }} event */
-            event => {
-                event.stopPropagation();
-                
-                const contentList = this.#createEditableContent(
-                    'list', { altType: event.detail?.type }
-                );
-
-                if (this.#toolbar.parentElement === this) {
-                    this.#insertNewContainer('beforebegin', this.#toolbar, contentList);
-                    contentList.focusWithin();
-                    return;
-                }
-
-                this.#toolbar.before(contentList);
-                this.#toolbar.updateConfiguration();
-                contentList.focusWithin();
             }
         );
 

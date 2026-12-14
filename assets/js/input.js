@@ -50,6 +50,7 @@ import ContentDividerElement from '/js/custom-elements/content-editor/content-di
 import ContentInputElement from './custom-elements/content-editor/content-input-element.js';
 import ContentLinkElement from '/js/custom-elements/content-editor/content-link-element.js';
 import ContentListElement from '/js/custom-elements/content-editor/content-list-element.js';
+import ContentTableElement from '/js/custom-elements/content-editor/content-table-element.js';
 import ContentTextElement from '/js/custom-elements/content-editor/content-text-element.js';
 import ContentToolbarElement from '/js/custom-elements/content-editor/content-toolbar-element.js';
 import DateTimeElement from '/js/custom-elements/date-time.element.js';

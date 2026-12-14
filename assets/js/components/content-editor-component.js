@@ -2,6 +2,7 @@ import ContentContainerElement from "/js/custom-elements/content-editor/content-
 import ContentDividerElement from "/js/custom-elements/content-editor/content-divider-element.js";
 import ContentEditable from "/js/framework/custom-elements/content-editable.js";
 import ContentListElement from "/js/custom-elements/content-editor/content-list-element.js";
+import ContentTableElement from "/js/custom-elements/content-editor/content-table-element.js";
 import ContentTextElement from "/js/custom-elements/content-editor/content-text-element.js";
 import ContentToolbarElement from "/js/custom-elements/content-editor/content-toolbar-element.js";
 import Emitter from "/js/utilities/emitter.js";
@@ -11,6 +12,7 @@ export default class ContentEditorComponent extends HTMLElement {
     static CONTAINER_NAME = customElements.getName(ContentContainerElement);
     static DIVIDER_NAME = customElements.getName(ContentDividerElement);
     static LIST_NAME = customElements.getName(ContentListElement);
+    static TABLE_NAME = customElements.getName(ContentTableElement);
     static TEXT_NAME = customElements.getName(ContentTextElement);
     static TOOLBAR_NAME = customElements.getName(ContentToolbarElement);
 
@@ -110,6 +112,64 @@ export default class ContentEditorComponent extends HTMLElement {
             this.#toolbar.updateConfiguration();
         });
 
+        this.addEventListener(ContentEditorComponent.LIST_NAME,
+            /** @param {CustomEvent<{ type: 'ul'|'ol' }} event */
+            event => {
+                event.stopPropagation();
+                
+                const contentList = this.#createEditableContent(
+                    'list', { altType: event.detail?.type }
+                );
+
+                if (this.#toolbar.parentElement === this) {
+                    this.#insertNewContainer('beforebegin', this.#toolbar, contentList);
+                    contentList.focusWithin();
+                    return;
+                }
+
+                this.#toolbar.before(contentList);
+                this.#toolbar.updateConfiguration();
+                contentList.focusWithin();
+            }
+        );
+
+        this.addEventListener(ContentEditorComponent.TABLE_NAME, event => {
+            event.stopPropagation();
+
+            modalPopupComponent.create({
+                title: 'New table',
+                inputs: [
+                    { type: 'text', labelText: 'Caption:', name: 'caption', optional: true },
+                    { type: 'checkbox', labelText: 'Use table head', name: 'head', optional: true },
+                    { type: 'number', labelText: 'Columns:', name: 'columns', minMax: [0, 100] },
+                    { type: 'number', labelText: 'Rows:', name: 'rows', minMax: [0, 100] },
+                    { type: 'checkbox', labelText: 'Use table foot', name: 'foot', optional: true },
+                ],
+                buttons: [
+                    {  type: 'primary', text: 'Create', callbackFn: (inputData) => {
+                        /** @type {ContentTableElement} */
+                        const contentTable = document.createElement(ContentEditorComponent.TABLE_NAME);
+                        contentTable.createTable(
+                            inputData.get('caption'),
+                            Number(inputData.get('columns')),
+                            Number(inputData.get('rows')),
+                            !!inputData.get('head'),
+                            !!inputData.get('foot')
+                        );
+
+                        if (this.#toolbar.parentElement === this) {
+                            this.#insertNewContainer('beforebegin', this.#toolbar, contentTable);
+                            return;
+                        }
+
+                        this.#toolbar.before(contentTable);
+                        this.#toolbar.updateConfiguration();
+                    }},
+                    { type: 'secondary', text: 'Cancel', noValidation: true, quickCancel: true, callbackFn: () => {} }
+                ]
+            });
+        });
+
         this.addEventListener(ContentEditorComponent.TEXT_NAME,
             /** @param {CustomEvent<{ after: boolean, contents: DocumentFragment }>} event */
             event => {
@@ -134,27 +194,6 @@ export default class ContentEditorComponent extends HTMLElement {
 
                 this.#toolbar.updateConfiguration();
                 contentText.focusWithin();
-            }
-        );
-
-        this.addEventListener(ContentEditorComponent.LIST_NAME,
-            /** @param {CustomEvent<{ type: 'ul'|'ol' }} event */
-            event => {
-                event.stopPropagation();
-                
-                const contentList = this.#createEditableContent(
-                    'list', { altType: event.detail?.type }
-                );
-
-                if (this.#toolbar.parentElement === this) {
-                    this.#insertNewContainer('beforebegin', this.#toolbar, contentList);
-                    contentList.focusWithin();
-                    return;
-                }
-
-                this.#toolbar.before(contentList);
-                this.#toolbar.updateConfiguration();
-                contentList.focusWithin();
             }
         );
 
