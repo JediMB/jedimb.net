@@ -61,7 +61,10 @@ use App\Components\ModalPopupComponent;
             flex-direction: column;
             gap: var(--size-ms);
 
-            & input {
+            & input:is([type="date"], [type="datetime"] [type="datetime-local"],
+                [type="email"], [type="month"], [type="number"], [type="password"],
+                [type="range"], [type="search"], [type="tel"], [type="text"],
+                [type="time"], [type="time"], [type="url"], [type="week"]) {
                 margin-block: var(--size-xs);
                 width: 100%
             }
