@@ -20,6 +20,22 @@ use App\Utils\CSSRenderer;
     data-placeholder-focused="Start typing to input text..."
     data-valid-inline-tags="<?= htmlspecialchars(json_encode(EDITOR_ALLOWED_INLINE_TAGS)) ?>"
     data-valid-block-tags="<?= htmlspecialchars(json_encode(EDITOR_ALLOWED_BLOCK_TAGS)) ?>"
+    data-toolbar-labels="<?= htmlspecialchars(json_encode([
+        'content' => [
+            'create' => 'Add content box',
+            'remove' => 'Remove content box',
+            'columns' => 'Change content to side-by-side',
+            'rows' =>  'Change content to above-and-below',
+            'divider' => 'Place content divider'
+        ],
+        'heading' => 'Add a level %n heading',
+        'text' => 'Add text',
+        'list' => [
+            'ordered' => 'Add a numbered list',
+            'unordered' => 'Add a bullet list'
+        ],
+        'table' => 'Add a table'
+    ])) ?>"
 ></content-editor-component>
 <div></div>
 <div></div>

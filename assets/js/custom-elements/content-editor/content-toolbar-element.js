@@ -1,4 +1,5 @@
 import ContentContainerElement from "/js/custom-elements/content-editor/content-container-element.js";
+import Emitter from "/js/utilities/emitter.js";
 import SVG from "/js/utilities/svg.utility.js";
 
 export default class ContentToolbarElement extends HTMLElement {
@@ -10,7 +11,10 @@ export default class ContentToolbarElement extends HTMLElement {
     /** @type {HTMLButtonElement} */ #btnListOrdered;
     /** @type {HTMLButtonElement} */ #btnListUnordered;
     /** @type {HTMLButtonElement} */ #btnRemove;
+    /** @type {HTMLButtonElement} */ #btnTable;
     /** @type {HTMLButtonElement} */ #btnText;
+
+    /** @type {Emitter<ButtonLabels>} */ #labels = new Emitter(null);
 
     constructor() { super(); }
 
@@ -21,31 +25,38 @@ export default class ContentToolbarElement extends HTMLElement {
         }
 
         this.#shadowRoot = this.attachShadow({ mode: 'closed'});
+
+        const labels = this.#labels.getValue();
+
+        if (!labels)
+            return console.error('Content Toolbar button labels not set when connected to DOM');
         
-        this.#btnContainer = this.#attachNewSvgButton({title: 'Add content box', symbolId: '#svg-add-box'});
+        this.#btnContainer = this.#attachNewSvgButton({title: labels.content.create, symbolId: '#svg-add-box'});
         this.#addClickEvent(this.#btnContainer, 'content-add');
 
+        const heading = labels.heading;
         this.#btnHeadings = [
-            this.#attachNewSvgButton({title: 'Add level 2 heading', symbolId: '#svg-heading-2'}),
-            this.#attachNewSvgButton({title: 'Add level 3 heading', symbolId: '#svg-heading-3'}),
-            this.#attachNewSvgButton({title: 'Add level 4 heading', symbolId: '#svg-heading-4'}),
-            this.#attachNewSvgButton({title: 'Add level 5 heading', symbolId: '#svg-heading-5'}),
-            this.#attachNewSvgButton({title: 'Add level 6 heading', symbolId: '#svg-heading-6'})
+            this.#attachNewSvgButton({title: heading.replace('%n', 2), symbolId: '#svg-heading-2'}),
+            this.#attachNewSvgButton({title: heading.replace('%n', 3), symbolId: '#svg-heading-3'}),
+            this.#attachNewSvgButton({title: heading.replace('%n', 4), symbolId: '#svg-heading-4'}),
+            this.#attachNewSvgButton({title: heading.replace('%n', 5), symbolId: '#svg-heading-5'}),
+            this.#attachNewSvgButton({title: heading.replace('%n', 6), symbolId: '#svg-heading-6'})
         ];
-
         this.#btnHeadings.forEach(btn => this.#addClickEvent(btn, 'content-heading'));
 
-        this.#btnText = this.#attachNewSvgButton({title: 'Add text', symbolId: '#svg-text-snippet'});
+        this.#btnText = this.#attachNewSvgButton({title: labels.text, symbolId: '#svg-text-snippet'});
         this.#addClickEvent(this.#btnText, 'content-text');
 
-        this.#btnListUnordered = this.#attachNewSvgButton({title: 'Add a bullet list', symbolId: '#svg-list-unordered' });
+        this.#btnListUnordered = this.#attachNewSvgButton({title: labels.list.unordered, symbolId: '#svg-list-unordered' });
         this.#addClickEvent(this.#btnListUnordered, 'content-list', () => ({ type: 'ul' }));
-        this.#btnListOrdered = this.#attachNewSvgButton({title: 'Add a numbered list', symbolId: '#svg-list-ordered'});
+        this.#btnListOrdered = this.#attachNewSvgButton({title: labels.list.ordered, symbolId: '#svg-list-ordered'});
         this.#addClickEvent(this.#btnListOrdered, 'content-list', () => ({ type: 'ol' }));
+        
+        this.#btnTable = this.#attachNewSvgButton({title: labels.table, symbolId: '#svg-table'});
 
         this.#btnDirection = this.#attachNewSvgButton(
-            {title: 'Change content to side-by-side', symbolId: '#svg-content-columns'},
-            {title: 'Change content to above-and-below', symbolId: '#svg-content-rows'}
+            {title: labels.content.columns, symbolId: '#svg-content-columns'},
+            {title: labels.content.rows, symbolId: '#svg-content-rows'}
         );
         this.#btnDirection.addEventListener('click', () => {
             if (!(this.parentElement instanceof ContentContainerElement))
@@ -55,11 +66,29 @@ export default class ContentToolbarElement extends HTMLElement {
             this.#updateBtnDirection(newMode === 'row');
         });
 
-        this.#btnRemove = this.#attachNewSvgButton({title: 'Remove content box', symbolId: '#svg-delete'});
+        this.#btnRemove = this.#attachNewSvgButton({title: labels.content.remove, symbolId: '#svg-delete'});
         this.#addClickEvent(this.#btnRemove, 'content-remove');
 
-        this.#btnDivider = this.#attachNewSvgButton({title: 'Content divider', symbolId: '#svg-page-break'});
+        this.#btnDivider = this.#attachNewSvgButton({title: labels.content.divider, symbolId: '#svg-page-break'});
         this.#addClickEvent(this.#btnDivider, 'content-divide');
+
+        this.#labels.subscribe({next: labels => {
+            const headings = this.#btnHeadings.map((btn, idx) => {
+                return [ btn, labels.heading.replace('%n', idx+2) ]
+            });
+
+            this.#setButtonLabels(
+                [ this.#btnContainer, labels.content.create ],
+                [ this.#btnDirection, labels.content.columns, labels.content.rows ],
+                [ this.#btnDivider, labels.content.divider ],
+                [ this.#btnListOrdered, labels.list.ordered ],
+                [ this.#btnListUnordered, labels.list.unordered ],
+                [ this.#btnRemove, labels.content.remove ],
+                [ this.#btnTable, labels.table ],
+                [ this.#btnText, labels.text ],
+                ...headings
+            );
+        }});
 
         const css = new CSSStyleSheet();
 
@@ -100,6 +129,11 @@ export default class ContentToolbarElement extends HTMLElement {
     }
 
     disconnectedCallback() {}
+
+    /** @param {ButtonLabels} labels */
+    setButtonLabels(labels) {
+        this.#labels.setValue(labels);
+    }
 
     updateConfiguration() {
         /** @type {ContentEditorComponent|ContentContainerElement} */
@@ -166,6 +200,24 @@ export default class ContentToolbarElement extends HTMLElement {
         return button;
     }
 
+    /**
+     * @param {...[HTMLButtonElement, string, string?]} buttonData
+     */
+    #setButtonLabels(...buttonData) {
+        for (const [ button, defaultLabel, activeLabel ] of buttonData) {
+            const isToggle = !!activeLabel;
+            const isActive = isToggle && button.classList.contains('active');
+
+            if (isToggle) {
+                button.dataset.titleActive = activeLabel;
+                button.dataset.titleInactive = defaultLabel;
+            }
+
+            button.title = isActive ? activeLabel : defaultLabel;
+            button.ariaLabel = isActive ? activeLabel : defaultLabel;
+        }
+    }
+
     /** @param {boolean} active  */
     #updateBtnDirection(active) {
         this.#btnDirection.classList.toggle('active', active);
@@ -179,3 +231,19 @@ export default class ContentToolbarElement extends HTMLElement {
 }
 
 customElements.define('content-toolbar', ContentToolbarElement);
+
+/**
+ * @typedef ButtonLabels
+ * @property {object} content
+ * @property {string} content.create 
+ * @property {string} content.remove 
+ * @property {string} content.columns 
+ * @property {string} content.rows 
+ * @property {string} content.divider 
+ * @property {string} heading 
+ * @property {string} text 
+ * @property {object} list
+ * @property {string} list.ordered 
+ * @property {string} list.unordered 
+ * @property {string} table 
+ */

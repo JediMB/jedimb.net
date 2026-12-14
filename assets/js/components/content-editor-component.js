@@ -32,6 +32,7 @@ export default class ContentEditorComponent extends HTMLElement {
         this.#validInlineTags = JSON.parse(this.dataset.validInlineTags) ?? {};
         this.#validBlockTags = JSON.parse(this.dataset.validBlockTags) ?? {};
         this.#baseHeadingLevel = Math.min(Math.max(Math.floor(Number(this.dataset.headingBaseLevel)), 1), 6);
+
         this.#heading = document.createElement(`h${this.#baseHeadingLevel}`);
         this.prepend(this.#heading);
 
@@ -43,6 +44,7 @@ export default class ContentEditorComponent extends HTMLElement {
         this.#placeholders.focused = this.dataset.placeholderFocused;
 
         this.#toolbar = document.createElement(ContentEditorComponent.TOOLBAR_NAME);
+        this.#toolbar.setButtonLabels(JSON.parse(this.dataset.toolbarLabels));
         this.appendChild(this.#toolbar);
 
         this.#divider = this.querySelector(ContentEditorComponent.DIVIDER_NAME)

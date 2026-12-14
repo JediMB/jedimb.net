@@ -1275,6 +1275,185 @@ class ContentContainerElement extends HTMLElement {
 customElements.define('content-container', ContentContainerElement);
 
 
+/* IMPORT: /js/utilities/emitter.js */
+
+/** @template T */
+class Emitter {
+    /** @type {Listener[]} */ #listeners = [];
+    /** @type {T} */ #value;
+
+    /** @param {T} value  */
+    constructor(value) {
+        this.#value = value;
+    }
+
+    /**
+     * Subscribes to the first change of the value/object, then automatically unsubscribes
+     * 
+     * @param {Object} callbacks
+     * @param {( (value: T) => void )} callbacks.next
+     * @param {( (index: Number, value: any) => void )} callbacks.nextIndexed
+     */
+    first({next, nextIndexed}) {
+        const listener = new Listener(this, {next, nextIndexed}, { getOnce: true });
+        this.#listeners.push(listener);
+    }
+
+    /**
+     * Gets the entire value/object, or a value within an array
+     * 
+     * @param {(Number|undefined)} arrayIndex 
+     * @returns {T}
+     */
+    getValue(arrayIndex = undefined) {
+        if (typeof arrayIndex === 'number') {
+            if (!Array.isArray(this.#value))
+                throw new Error('Index provided for non-array');
+
+            return this.#value[arrayIndex];
+        }
+
+        return this.#value;
+    }
+
+    /**
+     * Sets the entire value/object, or a value within an array
+     * 
+     * @param {T} value 
+     * @param {(Number|undefined)} arrayIndex 
+     */
+    setValue(value, arrayIndex = undefined) {
+        let isUnchanged = false;
+
+        if (typeof arrayIndex === 'number') {
+            if (!Array.isArray(this.#value))
+                throw new Error('Index provided for non-array');
+
+            if (this.#value[arrayIndex] === value)
+                isUnchanged = true;
+
+            this.#value[arrayIndex] = value;
+
+
+            for (const listener of this.#listeners) {
+                if (isUnchanged && !listener.wantsUnchanged)
+                    continue;
+
+                listener.nextIndexed(arrayIndex, this.#value[arrayIndex]);
+            }
+
+            return;
+        }
+
+        if (this.#value === value)
+            isUnchanged = true;
+
+        this.#value = value;
+
+        for (const listener of this.#listeners) {
+            if (isUnchanged && !listener.wantsUnchanged)
+                continue;
+
+            listener.next(this.#value);
+        }
+    }
+
+    /**
+     * Subscribes to changes of the whole value/object, to values within an array, or both
+     * 
+     * @param {object} callbacks
+     * @param {((value: T) => void)} callbacks.next
+     * @param {((index: Number, value: any) => void)} callbacks.nextIndexed
+     * @param {{getCurrent: boolean, getUnchanged: boolean}} options
+     * @returns {Listener}
+     */
+    subscribe({next, nextIndexed} /*{ error, complete }*/, { getCurrent, getUnchanged } = {}) {
+        const listener = new Listener(this, { next, nextIndexed }, { getUnchanged });
+        this.#listeners.push(listener);
+
+        if (getCurrent)
+            listener.next(this.#value);
+
+        return listener;
+    }
+
+    /** @param {Listener} listener */
+    unsubscribe(listener) {
+        this.#listeners = this.#listeners.filter(sub => sub !== listener);
+    }
+}
+
+class Listener {
+    #emitter;
+    #onNext;
+    #onNextIndexed;
+    #wantsOnce = false;
+    #wantsUnchanged = false;
+
+    #paused = false;
+
+    get wantsUnchanged() {
+        return this.#wantsUnchanged;
+    }
+
+    /**
+     * @param {Emitter} emitter 
+     * @param {Object} callbacks
+     * @param {(Function|undefined)} callbacks.next 
+     * @param {(Function|undefined)} callbacks.nextIndexed 
+     * @param {{getOnce: boolean, getUnchanged: boolean}} options
+     */
+    constructor(emitter, { next, nextIndexed }, { getOnce, getUnchanged } = {}) {
+        this.#emitter = emitter;
+
+        if (getOnce && typeof getOnce === 'boolean')
+            this.#wantsOnce = getOnce;
+
+        if (getUnchanged && typeof getUnchanged === 'boolean')
+            this.#wantsUnchanged = getUnchanged;
+
+        if (next && typeof next === 'function')
+            this.#onNext = next;
+
+        if (nextIndexed && typeof nextIndexed === 'function')
+            this.#onNextIndexed = nextIndexed;
+    }
+
+    /** @param {T} value  */
+    next(value) {
+        if (this.#paused)
+            return;
+
+        this.#onNext?.call(this, value);
+        this.#wantsOnce && this.unsubscribe();
+    }
+
+    /**
+     * @param {Number} index
+     * @param {any} value 
+     */
+    nextIndexed(index, value) {
+        if (this.#paused)
+            return;
+
+        this.#onNextIndexed?.call(this, index, value);
+        this.#wantsOnce && this.unsubscribe();
+    }
+
+    pause() {
+        this.#paused = true;
+    }
+
+    unpause() {
+        this.#paused = false;
+    }
+
+    unsubscribe() {
+        this.#emitter.unsubscribe(this);
+    }
+}
+
+
 /* IMPORT: /js/utilities/svg.utility.js */
 
 
@@ -1288,7 +1467,10 @@ class ContentToolbarElement extends HTMLElement {
     /** @type {HTMLButtonElement} */ #btnListOrdered;
     /** @type {HTMLButtonElement} */ #btnListUnordered;
     /** @type {HTMLButtonElement} */ #btnRemove;
+    /** @type {HTMLButtonElement} */ #btnTable;
     /** @type {HTMLButtonElement} */ #btnText;
+
+    /** @type {Emitter<ButtonLabels>} */ #labels = new Emitter(null);
 
     constructor() { super(); }
 
@@ -1299,31 +1481,38 @@ class ContentToolbarElement extends HTMLElement {
         }
 
         this.#shadowRoot = this.attachShadow({ mode: 'closed'});
+
+        const labels = this.#labels.getValue();
+
+        if (!labels)
+            return console.error('Content Toolbar button labels not set when connected to DOM');
         
-        this.#btnContainer = this.#attachNewSvgButton({title: 'Add content box', symbolId: '#svg-add-box'});
+        this.#btnContainer = this.#attachNewSvgButton({title: labels.content.create, symbolId: '#svg-add-box'});
         this.#addClickEvent(this.#btnContainer, 'content-add');
 
+        const heading = labels.heading;
         this.#btnHeadings = [
-            this.#attachNewSvgButton({title: 'Add level 2 heading', symbolId: '#svg-heading-2'}),
-            this.#attachNewSvgButton({title: 'Add level 3 heading', symbolId: '#svg-heading-3'}),
-            this.#attachNewSvgButton({title: 'Add level 4 heading', symbolId: '#svg-heading-4'}),
-            this.#attachNewSvgButton({title: 'Add level 5 heading', symbolId: '#svg-heading-5'}),
-            this.#attachNewSvgButton({title: 'Add level 6 heading', symbolId: '#svg-heading-6'})
+            this.#attachNewSvgButton({title: heading.replace('%n', 2), symbolId: '#svg-heading-2'}),
+            this.#attachNewSvgButton({title: heading.replace('%n', 3), symbolId: '#svg-heading-3'}),
+            this.#attachNewSvgButton({title: heading.replace('%n', 4), symbolId: '#svg-heading-4'}),
+            this.#attachNewSvgButton({title: heading.replace('%n', 5), symbolId: '#svg-heading-5'}),
+            this.#attachNewSvgButton({title: heading.replace('%n', 6), symbolId: '#svg-heading-6'})
         ];
-
         this.#btnHeadings.forEach(btn => this.#addClickEvent(btn, 'content-heading'));
 
-        this.#btnText = this.#attachNewSvgButton({title: 'Add text', symbolId: '#svg-text-snippet'});
+        this.#btnText = this.#attachNewSvgButton({title: labels.text, symbolId: '#svg-text-snippet'});
         this.#addClickEvent(this.#btnText, 'content-text');
 
-        this.#btnListUnordered = this.#attachNewSvgButton({title: 'Add a bullet list', symbolId: '#svg-list-unordered' });
+        this.#btnListUnordered = this.#attachNewSvgButton({title: labels.list.unordered, symbolId: '#svg-list-unordered' });
         this.#addClickEvent(this.#btnListUnordered, 'content-list', () => ({ type: 'ul' }));
-        this.#btnListOrdered = this.#attachNewSvgButton({title: 'Add a numbered list', symbolId: '#svg-list-ordered'});
+        this.#btnListOrdered = this.#attachNewSvgButton({title: labels.list.ordered, symbolId: '#svg-list-ordered'});
         this.#addClickEvent(this.#btnListOrdered, 'content-list', () => ({ type: 'ol' }));
+        
+        this.#btnTable = this.#attachNewSvgButton({title: labels.table, symbolId: '#svg-table'});
 
         this.#btnDirection = this.#attachNewSvgButton(
-            {title: 'Change content to side-by-side', symbolId: '#svg-content-columns'},
-            {title: 'Change content to above-and-below', symbolId: '#svg-content-rows'}
+            {title: labels.content.columns, symbolId: '#svg-content-columns'},
+            {title: labels.content.rows, symbolId: '#svg-content-rows'}
         );
         this.#btnDirection.addEventListener('click', () => {
             if (!(this.parentElement instanceof ContentContainerElement))
@@ -1333,11 +1522,29 @@ class ContentToolbarElement extends HTMLElement {
             this.#updateBtnDirection(newMode === 'row');
         });
 
-        this.#btnRemove = this.#attachNewSvgButton({title: 'Remove content box', symbolId: '#svg-delete'});
+        this.#btnRemove = this.#attachNewSvgButton({title: labels.content.remove, symbolId: '#svg-delete'});
         this.#addClickEvent(this.#btnRemove, 'content-remove');
 
-        this.#btnDivider = this.#attachNewSvgButton({title: 'Content divider', symbolId: '#svg-page-break'});
+        this.#btnDivider = this.#attachNewSvgButton({title: labels.content.divider, symbolId: '#svg-page-break'});
         this.#addClickEvent(this.#btnDivider, 'content-divide');
+
+        this.#labels.subscribe({next: labels => {
+            const headings = this.#btnHeadings.map((btn, idx) => {
+                return [ btn, labels.heading.replace('%n', idx+2) ]
+            });
+
+            this.#setButtonLabels(
+                [ this.#btnContainer, labels.content.create ],
+                [ this.#btnDirection, labels.content.columns, labels.content.rows ],
+                [ this.#btnDivider, labels.content.divider ],
+                [ this.#btnListOrdered, labels.list.ordered ],
+                [ this.#btnListUnordered, labels.list.unordered ],
+                [ this.#btnRemove, labels.content.remove ],
+                [ this.#btnTable, labels.table ],
+                [ this.#btnText, labels.text ],
+                ...headings
+            );
+        }});
 
         const css = new CSSStyleSheet();
 
@@ -1378,6 +1585,11 @@ class ContentToolbarElement extends HTMLElement {
     }
 
     disconnectedCallback() {}
+
+    /** @param {ButtonLabels} labels */
+    setButtonLabels(labels) {
+        this.#labels.setValue(labels);
+    }
 
     updateConfiguration() {
         /** @type {ContentEditorComponent|ContentContainerElement} */
@@ -1444,6 +1656,24 @@ class ContentToolbarElement extends HTMLElement {
         return button;
     }
 
+    /**
+     * @param {...[HTMLButtonElement, string, string?]} buttonData
+     */
+    #setButtonLabels(...buttonData) {
+        for (const [ button, defaultLabel, activeLabel ] of buttonData) {
+            const isToggle = !!activeLabel;
+            const isActive = isToggle && button.classList.contains('active');
+
+            if (isToggle) {
+                button.dataset.titleActive = activeLabel;
+                button.dataset.titleInactive = defaultLabel;
+            }
+
+            button.title = isActive ? activeLabel : defaultLabel;
+            button.ariaLabel = isActive ? activeLabel : defaultLabel;
+        }
+    }
+
     /** @param {boolean} active  */
     #updateBtnDirection(active) {
         this.#btnDirection.classList.toggle('active', active);
@@ -1457,6 +1687,22 @@ class ContentToolbarElement extends HTMLElement {
 }
 
 customElements.define('content-toolbar', ContentToolbarElement);
+
+/**
+ * @typedef ButtonLabels
+ * @property {object} content
+ * @property {string} content.create 
+ * @property {string} content.remove 
+ * @property {string} content.columns 
+ * @property {string} content.rows 
+ * @property {string} content.divider 
+ * @property {string} heading 
+ * @property {string} text 
+ * @property {object} list
+ * @property {string} list.ordered 
+ * @property {string} list.unordered 
+ * @property {string} table 
+ */
 
 
 /* IMPORT: /js/utilities/modifier-keys.utility.js */
@@ -3012,181 +3258,7 @@ const httpClient = new HttpClient();
 
 /* IMPORT: /js/utilities/emitter.js */
 
-/** @template T */
-class Emitter {
-    /** @type {Listener[]} */ #listeners = [];
-    /** @type {T} */ #value;
 
-    /** @param {T} value  */
-    constructor(value) {
-        this.#value = value;
-    }
-
-    /**
-     * Subscribes to the first change of the value/object, then automatically unsubscribes
-     * 
-     * @param {Object} callbacks
-     * @param {( (value: T) => void )} callbacks.next
-     * @param {( (index: Number, value: any) => void )} callbacks.nextIndexed
-     */
-    first({next, nextIndexed}) {
-        const listener = new Listener(this, {next, nextIndexed}, { getOnce: true });
-        this.#listeners.push(listener);
-    }
-
-    /**
-     * Gets the entire value/object, or a value within an array
-     * 
-     * @param {(Number|undefined)} arrayIndex 
-     * @returns {T}
-     */
-    getValue(arrayIndex = undefined) {
-        if (typeof arrayIndex === 'number') {
-            if (!Array.isArray(this.#value))
-                throw new Error('Index provided for non-array');
-
-            return this.#value[arrayIndex];
-        }
-
-        return this.#value;
-    }
-
-    /**
-     * Sets the entire value/object, or a value within an array
-     * 
-     * @param {T} value 
-     * @param {(Number|undefined)} arrayIndex 
-     */
-    setValue(value, arrayIndex = undefined) {
-        let isUnchanged = false;
-
-        if (typeof arrayIndex === 'number') {
-            if (!Array.isArray(this.#value))
-                throw new Error('Index provided for non-array');
-
-            if (this.#value[arrayIndex] === value)
-                isUnchanged = true;
-
-            this.#value[arrayIndex] = value;
-
-
-            for (const listener of this.#listeners) {
-                if (isUnchanged && !listener.wantsUnchanged)
-                    continue;
-
-                listener.nextIndexed(arrayIndex, this.#value[arrayIndex]);
-            }
-
-            return;
-        }
-
-        if (this.#value === value)
-            isUnchanged = true;
-
-        this.#value = value;
-
-        for (const listener of this.#listeners) {
-            if (isUnchanged && !listener.wantsUnchanged)
-                continue;
-
-            listener.next(this.#value);
-        }
-    }
-
-    /**
-     * Subscribes to changes of the whole value/object, to values within an array, or both
-     * 
-     * @param {object} callbacks
-     * @param {((value: T) => void)} callbacks.next
-     * @param {((index: Number, value: any) => void)} callbacks.nextIndexed
-     * @param {{getCurrent: boolean, getUnchanged: boolean}} options
-     * @returns {Listener}
-     */
-    subscribe({next, nextIndexed} /*{ error, complete }*/, { getCurrent, getUnchanged } = {}) {
-        const listener = new Listener(this, { next, nextIndexed }, { getUnchanged });
-        this.#listeners.push(listener);
-
-        if (getCurrent)
-            listener.next(this.#value);
-
-        return listener;
-    }
-
-    /** @param {Listener} listener */
-    unsubscribe(listener) {
-        this.#listeners = this.#listeners.filter(sub => sub !== listener);
-    }
-}
-
-class Listener {
-    #emitter;
-    #onNext;
-    #onNextIndexed;
-    #wantsOnce = false;
-    #wantsUnchanged = false;
-
-    #paused = false;
-
-    get wantsUnchanged() {
-        return this.#wantsUnchanged;
-    }
-
-    /**
-     * @param {Emitter} emitter 
-     * @param {Object} callbacks
-     * @param {(Function|undefined)} callbacks.next 
-     * @param {(Function|undefined)} callbacks.nextIndexed 
-     * @param {{getOnce: boolean, getUnchanged: boolean}} options
-     */
-    constructor(emitter, { next, nextIndexed }, { getOnce, getUnchanged } = {}) {
-        this.#emitter = emitter;
-
-        if (getOnce && typeof getOnce === 'boolean')
-            this.#wantsOnce = getOnce;
-
-        if (getUnchanged && typeof getUnchanged === 'boolean')
-            this.#wantsUnchanged = getUnchanged;
-
-        if (next && typeof next === 'function')
-            this.#onNext = next;
-
-        if (nextIndexed && typeof nextIndexed === 'function')
-            this.#onNextIndexed = nextIndexed;
-    }
-
-    /** @param {T} value  */
-    next(value) {
-        if (this.#paused)
-            return;
-
-        this.#onNext?.call(this, value);
-        this.#wantsOnce && this.unsubscribe();
-    }
-
-    /**
-     * @param {Number} index
-     * @param {any} value 
-     */
-    nextIndexed(index, value) {
-        if (this.#paused)
-            return;
-
-        this.#onNextIndexed?.call(this, index, value);
-        this.#wantsOnce && this.unsubscribe();
-    }
-
-    pause() {
-        this.#paused = true;
-    }
-
-    unpause() {
-        this.#paused = false;
-    }
-
-    unsubscribe() {
-        this.#emitter.unsubscribe(this);
-    }
-}
 
 
 /* IMPORT: /js/models/pagination.model.js */
@@ -6312,6 +6384,7 @@ class ContentEditorComponent extends HTMLElement {
         this.#validInlineTags = JSON.parse(this.dataset.validInlineTags) ?? {};
         this.#validBlockTags = JSON.parse(this.dataset.validBlockTags) ?? {};
         this.#baseHeadingLevel = Math.min(Math.max(Math.floor(Number(this.dataset.headingBaseLevel)), 1), 6);
+
         this.#heading = document.createElement(`h${this.#baseHeadingLevel}`);
         this.prepend(this.#heading);
 
@@ -6323,6 +6396,7 @@ class ContentEditorComponent extends HTMLElement {
         this.#placeholders.focused = this.dataset.placeholderFocused;
 
         this.#toolbar = document.createElement(ContentEditorComponent.TOOLBAR_NAME);
+        this.#toolbar.setButtonLabels(JSON.parse(this.dataset.toolbarLabels));
         this.appendChild(this.#toolbar);
 
         this.#divider = this.querySelector(ContentEditorComponent.DIVIDER_NAME)
