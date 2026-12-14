@@ -852,7 +852,7 @@ class ModalPopupComponent extends HTMLElement {
      * @param {number} index 
      * @returns {HTMLDivElement}
      */
-    #createInputItem({type, name, labelText, value, checked, optional}, index) {
+    #createInputItem({type, name, labelText, value, minMax, checked, optional}, index) {
         const div = document.createElement('div');
 
         if (!type || !name || !labelText) {
@@ -881,6 +881,9 @@ class ModalPopupComponent extends HTMLElement {
                 label.append(input, text);
                 break;
 
+            case 'number':
+                input.min = minMax?.[0] ?? '';
+                input.max = minMax?.[1] ?? '';
             default:
                 input.placeholder = input.required ? 'Required' : 'Optional';
                 label.append(text, input);
@@ -949,10 +952,11 @@ const modalPopupComponent = document.querySelector('modal-popup-component');
 /**
  * @typedef PopupInput
  * @type {object}
- * @property {'contenteditable'|'text'|'url'|'radio'|'checkbox'} type
+ * @property {'contenteditable'|'text'|'number'|'url'|'radio'|'checkbox'} type
  * @property {string} name
  * @property {string} labelText
  * @property {string} [value]
+ * @property {[number, number]} minMax
  * @property {Node[]} [content]
  * @property {boolean} [checked]
  * @property {boolean} [optional]
@@ -962,7 +966,7 @@ const modalPopupComponent = document.querySelector('modal-popup-component');
  * @typedef PopupButton
  * @type {object}
  * @property {string} [text]
- * @property {'primary'|'secondary|'warn'} [type]
+ * @property {'primary'|'secondary'|'warn'} [type]
  * @property {boolean} [noValidation]
  * @property {boolean} [quickCancel]
  * @property {(inputData?: FormData) => void} [callbackFn]
