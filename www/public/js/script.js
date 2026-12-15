@@ -644,9 +644,10 @@ class SVG {
      * @param {{title: string, symbolId: string}} param0.activeState 
      * @param {(event: PointerEvent) => void} param0.onClick
      * @param {HTMLElement} [param0.appendTo] 
+     * @param {boolean} [param0.disabled] 
      * @returns {HTMLButtonElement}
      */
-    static createButton({ defaultState, activeState, onClick, appendTo }) {
+    static createButton({ defaultState, activeState, onClick, appendTo, disabled }) {
         const button = document.createElement('button');
         button.type = 'button';
         button.title = defaultState.title;
@@ -669,6 +670,7 @@ class SVG {
             button.dataset.titleInactive = defaultState.title;
         }
 
+        button.disabled = !!disabled;
         button.append(...svgs);
         appendTo?.append(button);
         return button;
