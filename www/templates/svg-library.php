@@ -105,8 +105,27 @@
     <symbol id="svg-list-ordered" viewBox="0 0 24 24" fill="currentColor">
         <path d="M3,22V20.5H5.5V19.75H4v-1.5H5.5V17.5H3V16H6q0.43,0 0.71,0.29T7,17v1q0,0.43-0.29,0.71T6,19q0.43,0 0.71,0.29T7,20v1q0,0.43-0.29,0.71T6,22H3Zm0-7V12.25q0-0.43 0.29-0.71T4,11.25H5.5V10.5H3V9H6Q6.43,9 6.71,9.29T7,10v1.75q0,0.42-0.29,0.71T6,12.75H4.5V13.5H7V15H3ZM4.5,8V3.5H3V2H6V8H4.5ZM9,19V17H21v2H9Zm0-6V11H21v2H9ZM9,7V5H21V7H9Z"/>
     </symbol>
+
     <symbol id="svg-table" viewBox="0 0 24 24" fill="currentColor">
         <path d="M5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V19q0,0.82-0.59,1.41T19,21H5Zm6-6H5v4h6V15Zm2,0v4h6V15H13Zm-2-2V9H5v4h6Zm2,0h6V9H13v4ZM5,7H19V5H5V7Z"/>
+    </symbol>
+    <symbol id="svg-table-caption" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M4,15V13H14v2H4Zm0-4V9H20v2H4Z"/>
+    </symbol>
+    <symbol id="svg-table-columns" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M4,18H8V6H4V18Zm6,0h4V6H10V18Zm6,0h4V6H16V18ZM4,20q-0.82,0-1.41-0.59T2,18V6Q2,5.18 2.59,4.59T4,4H20q0.83,0 1.41,0.59Q22,5.18 22,6V18q0,0.82-0.59,1.41T20,20H4Z"/>
+    </symbol>
+    <symbol id="svg-table-foot" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M3,21V19H21v2H3Zm2-4q-0.83,0-1.41-0.59T3,15V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V15q0,0.82-0.59,1.41T19,17H5Zm0-2H19V5H5V15Zm0,0V5V15Z"/>
+    </symbol>
+    <symbol id="svg-table-head" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M3,5V3H21V5H3ZM19,7q0.83,0 1.41,0.59T21,9V19q0,0.82-0.59,1.41T19,21H5q-0.83,0-1.41-0.59T3,19V9Q3,8.17 3.59,7.59T5,7H19Zm0,2H5V19H19V9ZM5,9V19V9Z"/>
+    </symbol>
+    <symbol id="svg-table-header-cell" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M6,10h9V7H6v3ZM5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V19q0,0.82-0.59,1.41T19,21H5Zm0-2H19V5H5V19ZM5,5V19V5Z"/>
+    </symbol>
+    <symbol id="svg-table-rows" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M19,19V16H5v3H19Zm0-5V10H5v4H19Zm0-6V5H5V8H19ZM5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V19q0,0.82-0.59,1.41T19,21H5Z"/>
     </symbol>
 
     <symbol id="svg-text-snippet" viewBox="0 0 24 24" fill="currentColor">
