@@ -339,42 +339,6 @@ export default class ContentEditable extends HTMLElement {
         newEditable.addEventListener('keydown', this.#handleKeyboardCommands);
     }
 
-    /**
-     * @param {object} param0
-     * @param {{title: string, symbolId: string}} param0.defaultState
-     * @param {{title: string, symbolId: string}} [param0.activeState]
-     * @param {(event: PointerEvent) => void} param0.onClick 
-     * @param {HTMLElement} [param0.group]
-     * @returns {HTMLButtonElement}
-     */
-    #attachNewSvgButton({ defaultState, activeState, onClick, group } = {}) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.title = defaultState.title;
-        button.ariaLabel = defaultState.title;
-        button.addEventListener('click', onClick);
-
-        const defaultSvg = SVG.fromSymbol(defaultState.symbolId)
-        const svgs = [ defaultSvg ];
-
-        if (activeState?.title && activeState?.symbolId) {
-            const activeSvg = SVG.fromSymbol(activeState.symbolId);
-
-            if (activeSvg) {
-                svgs.push(activeSvg);
-                defaultSvg.classList.add('inactive-content');
-                activeSvg.classList.add('active-content');
-            }
-
-            button.dataset.titleActive = activeState.title;
-            button.dataset.titleInactive = defaultState.title;
-        }
-
-        button.append(...svgs);
-        (group || this.#toolbar).append(button);
-        return button;
-    }
-
     #createLink() {
         if (!this.#editable.textContent.trim())
             return;
@@ -786,25 +750,25 @@ export default class ContentEditable extends HTMLElement {
 
         const tagButtons = this.#tagButtons;
 
-        tagButtons['b'] = this.#attachNewSvgButton({
+        tagButtons['b'] = SVG.createButton({
             defaultState: {title: 'Bold (Ctrl + B)', symbolId: '#svg-text-bold'},
             onClick: () => this.#formatter.toggleTag('b'),
-            group: formatting
+            appendTo: formatting
         });
-        tagButtons['i'] = this.#attachNewSvgButton({
+        tagButtons['i'] = SVG.createButton({
             defaultState: {title: 'Italics (Ctrl + I)', symbolId: '#svg-text-italics'},
             onClick: () => this.#formatter.toggleTag('i'),
-            group: formatting
+            appendTo: formatting
         });
-        tagButtons['u'] = this.#attachNewSvgButton({
+        tagButtons['u'] = SVG.createButton({
             defaultState: {title: 'Underline (Ctrl + U)', symbolId: '#svg-text-underline'},
             onClick: () => this.#formatter.toggleTag('u'),
-            group: formatting
+            appendTo: formatting
         });
-        tagButtons['s'] = this.#attachNewSvgButton({
+        tagButtons['s'] = SVG.createButton({
             defaultState: {title: 'Strikethrough', symbolId: '#svg-text-strikethrough'},
             onClick: () => this.#formatter.toggleTag('s'),
-            group: formatting
+            appendTo: formatting
         });
 
         this.#toolbar.append(formatting);
@@ -814,30 +778,30 @@ export default class ContentEditable extends HTMLElement {
 
         const links = document.createElement('toolbar-group');
 
-        this.#attachNewSvgButton({
+        SVG.createButton({
             defaultState: {title: 'Add link', symbolId: '#svg-link-add'},
             activeState: {title: 'Remove link', symbolId: '#svg-link-remove'},
             onClick: () => this.#createLink(),
-            group: links
+            appendTo: links
         });
 
         this.#toolbar.append(links);
         const clipboard = document.createElement('toolbar-group');
 
-        this.#attachNewSvgButton({
+        SVG.createButton({
             defaultState: {title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'},
             onClick: () => this.#clipboard.cut(),
-            group: clipboard
+            appendTo: clipboard
         });
-        this.#attachNewSvgButton({
+        SVG.createButton({
             defaultState: {title: 'Copy (Ctrl + C)', symbolId: '#svg-content-copy'},
             onClick: () => this.#clipboard.copy(),
-            group: clipboard
+            appendTo: clipboard
         });
-        this.#attachNewSvgButton({
+        SVG.createButton({
             defaultState: {title: 'Paste (Ctrl + V)\nShift click: paste unformatted (Ctrl + Shift + V)', symbolId: '#svg-content-paste'},
             onClick: () => this.#clipboard.paste(),
-            group: clipboard
+            appendTo: clipboard
         });
 
         this.#toolbar.append(clipboard);

@@ -637,6 +637,42 @@ class SVG {
 
         return svg;
     }
+
+    /**
+     * @param {object} param0 
+     * @param {{title: string, symbolId: string}} param0.defaultState 
+     * @param {{title: string, symbolId: string}} param0.activeState 
+     * @param {(event: PointerEvent) => void} param0.onClick
+     * @param {HTMLElement} [param0.appendTo] 
+     * @returns {HTMLButtonElement}
+     */
+    static createButton({ defaultState, activeState, onClick, appendTo }) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = defaultState.title;
+        button.ariaLabel = defaultState.title;
+        button.addEventListener('click', onClick);
+
+        const defaultSvg = SVG.fromSymbol(defaultState.symbolId);
+        const svgs = [ defaultSvg ];
+
+        if (activeState?.title && activeState?.symbolId) {
+            const activeSvg = SVG.fromSymbol(activeState.symbolId);
+
+            if (activeSvg) {
+                svgs.push(activeSvg);
+                defaultSvg.classList.add('inactive-content');
+                activeSvg.classList.add('active-content');
+            }
+
+            button.dataset.titleActive = activeState.title
+            button.dataset.titleInactive = defaultState.title;
+        }
+
+        button.append(...svgs);
+        appendTo?.append(button);
+        return button;
+    }
 }
 
 
@@ -1463,7 +1499,9 @@ class Listener {
 
 
 class ContentToolbarElement extends HTMLElement {
-    /** @type {ShadowRoot} */ #shadowRoot;
+    #isSetup = false;
+    #shadowRoot;
+    
     /** @type {HTMLButtonElement} */ #btnContainer;
     /** @type {HTMLButtonElement} */ #btnDirection;
     /** @type {HTMLButtonElement} */ #btnDivider;
@@ -1476,62 +1514,87 @@ class ContentToolbarElement extends HTMLElement {
 
     /** @type {Emitter<ButtonLabels>} */ #labels = new Emitter(null);
 
-    constructor() { super(); }
+    constructor() {
+        super();
+        this.#shadowRoot = this.attachShadow({ mode: 'closed'});
+    }
 
     connectedCallback() {
-        if (this.#shadowRoot) {
+        if (this.#isSetup) {
             this.updateConfiguration();
             return;
         }
 
-        this.#shadowRoot = this.attachShadow({ mode: 'closed'});
+        this.#isSetup = true;
+
+        const shadowRoot = this.#shadowRoot;
 
         const labels = this.#labels.getValue();
 
         if (!labels)
             return console.error('Content Toolbar button labels not set when connected to DOM');
         
-        this.#btnContainer = this.#attachNewSvgButton({title: labels.content.create, symbolId: '#svg-add-box'});
-        this.#addClickEvent(this.#btnContainer, 'content-add');
-
-        const heading = labels.heading;
-        this.#btnHeadings = [
-            this.#attachNewSvgButton({title: heading.replace('%n', 2), symbolId: '#svg-heading-2'}),
-            this.#attachNewSvgButton({title: heading.replace('%n', 3), symbolId: '#svg-heading-3'}),
-            this.#attachNewSvgButton({title: heading.replace('%n', 4), symbolId: '#svg-heading-4'}),
-            this.#attachNewSvgButton({title: heading.replace('%n', 5), symbolId: '#svg-heading-5'}),
-            this.#attachNewSvgButton({title: heading.replace('%n', 6), symbolId: '#svg-heading-6'})
-        ];
-        this.#btnHeadings.forEach(btn => this.#addClickEvent(btn, 'content-heading'));
-
-        this.#btnText = this.#attachNewSvgButton({title: labels.text, symbolId: '#svg-text-snippet'});
-        this.#addClickEvent(this.#btnText, 'content-text');
-
-        this.#btnListUnordered = this.#attachNewSvgButton({title: labels.list.unordered, symbolId: '#svg-list-unordered' });
-        this.#addClickEvent(this.#btnListUnordered, 'content-list', () => ({ type: 'ul' }));
-        this.#btnListOrdered = this.#attachNewSvgButton({title: labels.list.ordered, symbolId: '#svg-list-ordered'});
-        this.#addClickEvent(this.#btnListOrdered, 'content-list', () => ({ type: 'ol' }));
-        
-        this.#btnTable = this.#attachNewSvgButton({title: labels.table, symbolId: '#svg-table'});
-        this.#addClickEvent(this.#btnTable, 'content-table');
-
-        this.#btnDirection = this.#attachNewSvgButton(
-            {title: labels.content.columns, symbolId: '#svg-content-columns'},
-            {title: labels.content.rows, symbolId: '#svg-content-rows'}
-        );
-        this.#btnDirection.addEventListener('click', () => {
-            if (!(this.parentElement instanceof ContentContainerElement))
-                return;
-
-            const newMode = this.parentElement.toggleContentDirection();
-            this.#updateBtnDirection(newMode === 'row');
+        this.#btnContainer = SVG.createButton({
+            defaultState: {title: labels.content.create, symbolId: '#svg-add-box'},
+            onClick: () => this.#dispatchEvent('content-add'),
+            appendTo: shadowRoot
         });
 
-        this.#btnRemove = this.#attachNewSvgButton({title: labels.content.remove, symbolId: '#svg-delete'});
-        this.#addClickEvent(this.#btnRemove, 'content-remove');
+        this.#btnHeadings = [2, 3, 4, 5, 6].map(level =>
+            SVG.createButton({
+                defaultState: { title: labels.heading.replace('%n', level), symbolId: `#svg-heading-${level}`},
+                onClick: () => this.#dispatchEvent('content-heading'),
+                appendTo: shadowRoot
+            })
+        );
 
-        this.#btnDivider = this.#attachNewSvgButton({title: labels.content.divider, symbolId: '#svg-page-break'});
-        this.#addClickEvent(this.#btnDivider, 'content-divide');
+        this.#btnText = SVG.createButton({
+            defaultState: {title: labels.text, symbolId: '#svg-text-snippet'},
+            onClick: () => this.#dispatchEvent('content-text'),
+            appendTo: shadowRoot
+        });
+
+        this.#btnListUnordered = SVG.createButton({
+            defaultState: {title: labels.list.unordered, symbolId: '#svg-list-unordered' },
+            onClick: () => this.#dispatchEvent('content-list', () => ({ type: 'ul '})),
+            appendTo: shadowRoot
+        });
+        this.#btnListOrdered = SVG.createButton({
+            defaultState: {title: labels.list.ordered, symbolId: '#svg-list-ordered' },
+            onClick: () => this.#dispatchEvent('content-list', () => ({ type: 'ol '})),
+            appendTo: shadowRoot
+        });
+
+        this.#btnTable = SVG.createButton({
+            defaultState: {title: labels.table, symbolId: '#svg-table'},
+            onClick: () => this.#dispatchEvent('content-table'),
+            appendTo: shadowRoot
+        });
+
+        this.#btnDirection = SVG.createButton({
+            defaultState: {title: labels.content.columns, symbolId: '#svg-content-columns'},
+            activeState: {title: labels.content.rows, symbolId: '#svg-content-rows'},
+            onClick: () => {
+                if (!(this.parentElement instanceof ContentContainerElement))
+                    return;
+
+                const newMode = this.parentElement.toggleContentDirection();
+                this.#updateBtnDirection(newMode === 'row');
+            },
+            appendTo: shadowRoot
+        });
+
+        this.#btnRemove = SVG.createButton({
+            defaultState: {title: labels.content.remove, symbolId: '#svg-delete'},
+            onClick: () => this.#dispatchEvent('content-remove'),
+            appendTo: shadowRoot
+        });
+
+        this.#btnDivider = SVG.createButton({
+            defaultState: {title: labels.content.divider, symbolId: '#svg-page-break'},
+            onClick: () => this.#dispatchEvent('content-divide'),
+            appendTo: shadowRoot
+        });
 
         this.#labels.subscribe({next: labels => {
             const headings = this.#btnHeadings.map((btn, idx) => {
@@ -1616,49 +1679,15 @@ class ContentToolbarElement extends HTMLElement {
     }
 
     /**
-     * @param {HTMLButtonElement} button 
+     * 
      * @param {string} eventName 
      * @param {() => any} [detail] Returns the value that goes into the detail property
      */
-    #addClickEvent(button, eventName, detail = null) {
-        button.addEventListener('click', () =>
-            this.dispatchEvent(new CustomEvent(eventName, {
-                bubbles: true,
-                detail: detail?.call(this)
-            }))
-        );
-    }
-
-    /**
-     * @param {{title: string, symbolId: string}} defaultState
-     * @param {{title: string, symbolId: string}} activeState
-     * @returns {HTMLButtonElement}
-     */
-    #attachNewSvgButton(defaultState, activeState = null) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.title = defaultState.title;
-        button.ariaLabel = defaultState.title;
-
-        const defaultSvg = SVG.fromSymbol(defaultState.symbolId);
-        const svgs = [ defaultSvg ];
-
-        if (activeState?.title && activeState?.symbolId) {
-            const activeSvg = SVG.fromSymbol(activeState.symbolId);
-
-            if (activeSvg) {
-                svgs.push(activeSvg);
-                defaultSvg.classList.add('inactive-content');
-                activeSvg.classList.add('active-content');
-            }
-
-            button.dataset.titleActive = activeState.title;
-            button.dataset.titleInactive = defaultState.title;
-        }
-
-        button.append(...svgs);
-        this.#shadowRoot.append(button);
-        return button;
+    #dispatchEvent(eventName, detail = null) {
+        this.dispatchEvent(new CustomEvent(eventName, {
+            bubbles: true,
+            detail: detail?.call(this)
+        }));
     }
 
     /**
@@ -2098,42 +2127,6 @@ class ContentEditable extends HTMLElement {
         newEditable.addEventListener('keydown', this.#handleKeyboardCommands);
     }
 
-    /**
-     * @param {object} param0
-     * @param {{title: string, symbolId: string}} param0.defaultState
-     * @param {{title: string, symbolId: string}} [param0.activeState]
-     * @param {(event: PointerEvent) => void} param0.onClick 
-     * @param {HTMLElement} [param0.group]
-     * @returns {HTMLButtonElement}
-     */
-    #attachNewSvgButton({ defaultState, activeState, onClick, group } = {}) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.title = defaultState.title;
-        button.ariaLabel = defaultState.title;
-        button.addEventListener('click', onClick);
-
-        const defaultSvg = SVG.fromSymbol(defaultState.symbolId)
-        const svgs = [ defaultSvg ];
-
-        if (activeState?.title && activeState?.symbolId) {
-            const activeSvg = SVG.fromSymbol(activeState.symbolId);
-
-            if (activeSvg) {
-                svgs.push(activeSvg);
-                defaultSvg.classList.add('inactive-content');
-                activeSvg.classList.add('active-content');
-            }
-
-            button.dataset.titleActive = activeState.title;
-            button.dataset.titleInactive = defaultState.title;
-        }
-
-        button.append(...svgs);
-        (group || this.#toolbar).append(button);
-        return button;
-    }
-
     #createLink() {
         if (!this.#editable.textContent.trim())
             return;
@@ -2545,25 +2538,25 @@ class ContentEditable extends HTMLElement {
 
         const tagButtons = this.#tagButtons;
 
-        tagButtons['b'] = this.#attachNewSvgButton({
+        tagButtons['b'] = SVG.createButton({
             defaultState: {title: 'Bold (Ctrl + B)', symbolId: '#svg-text-bold'},
             onClick: () => this.#formatter.toggleTag('b'),
-            group: formatting
+            appendTo: formatting
         });
-        tagButtons['i'] = this.#attachNewSvgButton({
+        tagButtons['i'] = SVG.createButton({
             defaultState: {title: 'Italics (Ctrl + I)', symbolId: '#svg-text-italics'},
             onClick: () => this.#formatter.toggleTag('i'),
-            group: formatting
+            appendTo: formatting
         });
-        tagButtons['u'] = this.#attachNewSvgButton({
+        tagButtons['u'] = SVG.createButton({
             defaultState: {title: 'Underline (Ctrl + U)', symbolId: '#svg-text-underline'},
             onClick: () => this.#formatter.toggleTag('u'),
-            group: formatting
+            appendTo: formatting
         });
-        tagButtons['s'] = this.#attachNewSvgButton({
+        tagButtons['s'] = SVG.createButton({
             defaultState: {title: 'Strikethrough', symbolId: '#svg-text-strikethrough'},
             onClick: () => this.#formatter.toggleTag('s'),
-            group: formatting
+            appendTo: formatting
         });
 
         this.#toolbar.append(formatting);
@@ -2573,30 +2566,30 @@ class ContentEditable extends HTMLElement {
 
         const links = document.createElement('toolbar-group');
 
-        this.#attachNewSvgButton({
+        SVG.createButton({
             defaultState: {title: 'Add link', symbolId: '#svg-link-add'},
             activeState: {title: 'Remove link', symbolId: '#svg-link-remove'},
             onClick: () => this.#createLink(),
-            group: links
+            appendTo: links
         });
 
         this.#toolbar.append(links);
         const clipboard = document.createElement('toolbar-group');
 
-        this.#attachNewSvgButton({
+        SVG.createButton({
             defaultState: {title: 'Cut (Ctrl + X)', symbolId: '#svg-content-cut'},
             onClick: () => this.#clipboard.cut(),
-            group: clipboard
+            appendTo: clipboard
         });
-        this.#attachNewSvgButton({
+        SVG.createButton({
             defaultState: {title: 'Copy (Ctrl + C)', symbolId: '#svg-content-copy'},
             onClick: () => this.#clipboard.copy(),
-            group: clipboard
+            appendTo: clipboard
         });
-        this.#attachNewSvgButton({
+        SVG.createButton({
             defaultState: {title: 'Paste (Ctrl + V)\nShift click: paste unformatted (Ctrl + Shift + V)', symbolId: '#svg-content-paste'},
             onClick: () => this.#clipboard.paste(),
-            group: clipboard
+            appendTo: clipboard
         });
 
         this.#toolbar.append(clipboard);

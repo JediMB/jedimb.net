@@ -28,4 +28,40 @@ export default class SVG {
 
         return svg;
     }
+
+    /**
+     * @param {object} param0 
+     * @param {{title: string, symbolId: string}} param0.defaultState 
+     * @param {{title: string, symbolId: string}} param0.activeState 
+     * @param {(event: PointerEvent) => void} param0.onClick
+     * @param {HTMLElement} [param0.appendTo] 
+     * @returns {HTMLButtonElement}
+     */
+    static createButton({ defaultState, activeState, onClick, appendTo }) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = defaultState.title;
+        button.ariaLabel = defaultState.title;
+        button.addEventListener('click', onClick);
+
+        const defaultSvg = SVG.fromSymbol(defaultState.symbolId);
+        const svgs = [ defaultSvg ];
+
+        if (activeState?.title && activeState?.symbolId) {
+            const activeSvg = SVG.fromSymbol(activeState.symbolId);
+
+            if (activeSvg) {
+                svgs.push(activeSvg);
+                defaultSvg.classList.add('inactive-content');
+                activeSvg.classList.add('active-content');
+            }
+
+            button.dataset.titleActive = activeState.title
+            button.dataset.titleInactive = defaultState.title;
+        }
+
+        button.append(...svgs);
+        appendTo?.append(button);
+        return button;
+    }
 }
