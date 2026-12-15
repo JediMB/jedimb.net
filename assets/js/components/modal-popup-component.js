@@ -228,7 +228,7 @@ export default class ModalPopupComponent extends HTMLElement {
         label.htmlFor = input.id;
         
         if (value)
-            input.value = value.trim();
+            input.value = `${value}`.trim();
 
         switch (type) {
             case 'checkbox':
@@ -311,7 +311,7 @@ export const modalPopupComponent = document.querySelector('modal-popup-component
  * @property {'contenteditable'|'text'|'number'|'url'|'radio'|'checkbox'} type
  * @property {string} name
  * @property {string} labelText
- * @property {string} [value]
+ * @property {string|number} [value]
  * @property {[number, number]} minMax
  * @property {Node[]} [content]
  * @property {boolean} [checked]
