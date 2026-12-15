@@ -42,6 +42,8 @@ use App\Utils\CSSRenderer;
 
 <?php CSSRenderer::add($baseClass, <<<CSS
     content-editor-component {
+        --_focus-color: var(--clr-primary-dark);
+
         display: block flex;
         flex-direction: column;
         gap: var(--size-s);
@@ -56,6 +58,7 @@ use App\Utils\CSSRenderer;
     }
 
     content-container {
+        border: 3px dashed var(--clr-accent-dark);
         display: block flex;
         flex-direction: column;
         gap: var(--size-s);
@@ -96,19 +99,5 @@ use App\Utils\CSSRenderer;
         min-height: 1em;
         min-width: 1em;
         padding: 1em;
-    }
-
-    content-editor-component {
-        & content-container {
-            border: 1px dashed red;
-
-            &:has(> content-toolbar) {
-                background-color: var(--clr-accent);
-
-                & content-container {
-                    background-color: var(--clr-accent-dark);
-                }
-            }
-        }
     }
 CSS) ?>
