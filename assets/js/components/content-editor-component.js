@@ -141,8 +141,8 @@ export default class ContentEditorComponent extends HTMLElement {
                 inputs: [
                     { type: 'text', labelText: 'Caption:', name: 'caption', optional: true },
                     { type: 'checkbox', labelText: 'Use table head', name: 'head', optional: true },
-                    { type: 'number', labelText: 'Columns:', name: 'columns', minMax: [0, 100] },
-                    { type: 'number', labelText: 'Rows:', name: 'rows', minMax: [0, 100] },
+                    { type: 'number', labelText: 'Columns:', name: 'columns', value: 2, minMax: [0, 100] },
+                    { type: 'number', labelText: 'Rows:', name: 'rows', value: 2, minMax: [0, 100] },
                     { type: 'checkbox', labelText: 'Use table foot', name: 'foot', optional: true },
                 ],
                 buttons: [
