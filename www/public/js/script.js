@@ -5155,6 +5155,16 @@ customElements.define('content-list', ContentListElement);
 
 
 
+/* IMPORT: /js/components/modal-popup-component.js */
+
+
+
+
+/* IMPORT: /js/utilities/emitter.js */
+
+
+
+
 /* IMPORT: /js/utilities/svg.utility.js */
 
 
@@ -5177,120 +5187,16 @@ class ContentTableElement extends HTMLElement {
     #btnHead;
     #btnFoot;
 
-    #rowCount = 0;
-    #columnCount = 0;
+    #rowCount = new Emitter(0);
+    #columnCount = new Emitter(0);
 
     constructor() {
         super();
         this.#shadowRoot = this.attachShadow({ mode: 'closed' });
-
-        const toolbar = document.createElement('table-toolbar');
-        this.#shadowRoot.append(toolbar);
-        this.#toolbar = toolbar;
-
         this.#content = document.createElement('div');
-        this.#shadowRoot.append(this.#content);
+        this.#toolbar = document.createElement('table-toolbar');
 
-        this.#btnCaption = SVG.createButton({
-            defaultState: {title: 'Toggle table caption', symbolId: '#svg-table-caption'},
-            onClick: () => {
-                if (this.#btnCaption.classList.contains('active')) {
-                    this.#caption.remove();
-                    this.#btnCaption.classList.remove('active');
-                }
-                else
-                    this.#addCaption();
-            },
-            appendTo: toolbar
-        });
-
-        this.#btnHead = SVG.createButton({
-            defaultState: {title: 'Toggle table head', symbolId: '#svg-table-head'},
-            onClick: () => {
-                if (this.#btnHead.classList.contains('active')) {
-                    this.#head.remove();
-                    this.#btnHead.classList.remove('active');
-                }
-                else
-                    this.#addHead();
-
-            },
-            appendTo: toolbar
-        });
-        this.#btnFoot = SVG.createButton({
-            defaultState: {title: 'Toggle table foot', symbolId: '#svg-table-foot'},
-            onClick: () => {
-                if (this.#btnFoot.classList.contains('active')) {
-                    this.#foot.remove();
-                    this.#btnFoot.classList.remove('active');
-                }
-                else
-                    this.#addFoot();
-            },
-            appendTo: toolbar
-        });
-
-        const btnCellType = SVG.createButton({
-            defaultState: {title: 'Toggle heading', symbolId: '#svg-table-header-cell'},
-            onClick: () => {
-                if (!(this.#activeElement instanceof HTMLTableCellElement))
-                    return console.error('Trying to toggle table cell mode without a table cell');
-
-                btnCellType.disabled = true;
-
-                const makeHeader = !btnCellType.classList.contains('active');
-                const oldCell = this.#activeElement;
-
-                const newCell = document.createElement(makeHeader ? 'th' : 'td');
-                newCell.append(...oldCell.childNodes);
-                newCell.contentEditable = 'plaintext-only';
-
-                if (makeHeader) {
-                    newCell.scope = oldCell.parentElement.parentElement.localName === 'thead'
-                        ? 'col'
-                        : 'row';
-                }
-
-                oldCell.replaceWith(newCell);
-                this.#activeElement = newCell;
-                newCell.focus();
-                btnCellType.classList.toggle('active', makeHeader);
-                btnCellType.disabled = false;
-            },
-            appendTo: toolbar,
-            disabled: true
-        });
-
-        const btnColumns = SVG.createButton({
-            defaultState: {title: 'Change column count', symbolId: '#svg-table-columns'},
-            appendTo: toolbar
-        });
-
-        const btnRows = SVG.createButton({
-            defaultState: {title: 'Change row count', symbolId: '#svg-table-rows'},
-            appendTo: toolbar
-        });
-
-        const clickFocus = (event) => {
-            /** @type {HTMLElement} */
-            const target = event.target;
-            this.#activeElement = target;
-
-            btnCellType.disabled = !(target instanceof HTMLTableCellElement);
-            btnCellType.classList.toggle('active', target.localName === 'th');
-        };
-
-        this.#content.addEventListener('click', clickFocus);
-        this.#content.addEventListener('focusin', clickFocus);
-
-        this.#content.addEventListener('focusout', event => {
-            /** @type {HTMLElement} */
-            const target = event.target;
-
-            if ( (target instanceof HTMLTableCellElement || target instanceof HTMLTableCaptionElement)
-                && !target.textContent.trim() )
-                target.textContent = '';
-        });
+        this.#setupToolbar();
 
         this.#content.addEventListener('mouseover', event => {
             /** @type {HTMLElement} */
@@ -5334,6 +5240,10 @@ class ContentTableElement extends HTMLElement {
                 outline: var(--_focus-width) var(--_focus-style) var(--_focus-color);
             }
 
+            [hidden]:where(:not([hidden="until-found"])) {
+                display: none !important;
+            }
+
             caption, td, th {
                 border: 1px solid black;
                 padding: var(--size-s);
@@ -5354,6 +5264,30 @@ class ContentTableElement extends HTMLElement {
                 background-color: var(--clr-accent);
             }
 
+            table-toolbar {
+                margin-block: var(--size-s);
+
+            }
+
+            table-toolbar,
+            toolbar-group {
+                display: block flex;
+                flex-direction: row;
+                gap: var(--size-s);
+                padding: var(--size-xs);
+                transition: padding 0.25s;
+            }
+
+            toolbar-group > toolbar-group {
+                padding: 0;
+            }
+
+            .drawer {
+                border-radius: var(--size-xs);
+                background-color: var(--clr-primary-50);
+                padding-inline: var(--size-xs);
+            }
+
             button {
                 display: inline flex;
                 flex-direction: row;
@@ -5362,11 +5296,19 @@ class ContentTableElement extends HTMLElement {
                 cursor: pointer;
 
                 &.active {
-                    background-color: var(--clr-primary);
+                    background-color: var(--clr-primary-dark);
+                    color: var(--clr-light);
                 }
+            }
+
+            .save {
+                background-color: var(--clr-safe-dark);
+                color: var(--clr-light);
             }
         `);
         this.#shadowRoot.adoptedStyleSheets.push(css);
+        this.#shadowRoot.append(this.#toolbar);
+        this.#shadowRoot.append(this.#content);
     }
 
     connectedCallback() { }
@@ -5385,8 +5327,8 @@ class ContentTableElement extends HTMLElement {
         if (!columnCount || !rowCount)
             return console.error("Can't create a table without columns and rows");
 
-        this.#rowCount = rowCount;
-        this.#columnCount = columnCount;
+        this.#rowCount.setValue(rowCount);
+        this.#columnCount.setValue(columnCount);
 
         const table = document.createElement('table');
         this.#table = table;
@@ -5464,8 +5406,9 @@ class ContentTableElement extends HTMLElement {
         const head = document.createElement('thead');
         this.#head = head;
 
+        const columnCount = this.#columnCount.getValue();
         const row = document.createElement('tr');
-        for (let i = 0; i < this.#columnCount; i++) {
+        for (let i = 0; i < columnCount; i++) {
             const cell = document.createElement('th');
             cell.scope = 'col';
             cell.contentEditable = 'plaintext-only';
@@ -5486,14 +5429,281 @@ class ContentTableElement extends HTMLElement {
         const foot = document.createElement('tfoot');
         this.#foot = foot;
 
+        const columnCount = this.#columnCount.getValue();
         const row = document.createElement('tr');
-        for (let i = 0; i < this.#columnCount; i++) {
+        for (let i = 0; i < columnCount; i++) {
             const cell = document.createElement('td');
             cell.contentEditable = 'plaintext-only';
             row.append(cell);
         }
         foot.append(row);
         this.#body.after(foot);
+    }
+
+    /**
+     * @param {number} count 
+     * @param {number} newTotal 
+     */
+    #addColumns(count, newTotal) {
+        // Add {count} cells/colls to each row, including any existing heads/foots
+        this.#columnCount.setValue(newTotal);
+    }
+
+    /**
+     * @param {number} count 
+     * @param {number} newTotal 
+     */
+    #addRows(count, newTotal) {
+        // Add {count} rows and populate with #colCount cells
+        this.#rowCount.setValue(newTotal);
+    }
+
+    /**
+     * @param {number} count 
+     * @param {number} newTotal 
+     */
+    #removeColumns(count, newTotal) {
+        // Remove {count} cells/cols from each row, taking span attributes into account
+        this.#columnCount.setValue(newTotal);
+    }
+
+    /**
+     * @param {number} count 
+     * @param {number} newTotal 
+     */
+    #removeRows(count, newTotal) {
+        // Remove bottom {count} rows
+        this.#rowCount.setValue(newTotal);
+    }
+
+    #setupToolbar() {
+        const toolbar = this.#toolbar;
+        const cell = document.createElement('toolbar-group');
+        const table = document.createElement('toolbar-group');
+        const tableContents = document.createElement('toolbar-group');
+        tableContents.hidden = true;
+
+        toolbar.append(cell);
+        toolbar.append(table);
+
+        const btnSettings = SVG.createButton({
+            defaultState: {title: 'Table settings', symbolId: '#svg-gear'},
+            onClick: () => {
+                btnSettings.classList.toggle('active');
+                tableContents.hidden = !tableContents.hidden;
+                table.classList.toggle('drawer')
+            },
+            appendTo: table
+        });
+
+        table.append(tableContents)
+
+        this.#btnCaption = SVG.createButton({
+            defaultState: {title: 'Toggle table caption', symbolId: '#svg-table-caption'},
+            onClick: () => {
+                if (this.#btnCaption.classList.contains('active')) {
+                    this.#caption.remove();
+                    this.#btnCaption.classList.remove('active');
+                }
+                else
+                    this.#addCaption();
+            },
+            appendTo: tableContents
+        });
+
+        this.#btnHead = SVG.createButton({
+            defaultState: {title: 'Toggle table head', symbolId: '#svg-table-head'},
+            onClick: () => {
+                if (this.#btnHead.classList.contains('active')) {
+                    this.#head.remove();
+                    this.#btnHead.classList.remove('active');
+                }
+                else
+                    this.#addHead();
+
+            },
+            appendTo: tableContents
+        });
+        this.#btnFoot = SVG.createButton({
+            defaultState: {title: 'Toggle table foot', symbolId: '#svg-table-foot'},
+            onClick: () => {
+                if (this.#btnFoot.classList.contains('active')) {
+                    this.#foot.remove();
+                    this.#btnFoot.classList.remove('active');
+                }
+                else
+                    this.#addFoot();
+            },
+            appendTo: tableContents
+        });
+
+        const columns = document.createElement('toolbar-group');
+        tableContents.append(columns);
+        const columnsContents = document.createElement('toolbar-group');
+        columnsContents.hidden = true;
+
+        const btnColumns = SVG.createButton({
+            defaultState: {title: 'Change column count', symbolId: '#svg-table-columns'},
+            onClick: () => {
+                btnColumns.classList.toggle('active');
+                columnsContents.hidden = !columnsContents.hidden;
+                columns.classList.toggle('drawer');
+            },
+            appendTo: columns
+        });
+
+        columns.append(columnsContents);
+
+        const columnsInput = document.createElement('input');
+        columnsInput.type = 'number';
+        columnsInput.size = 2;
+        columnsInput.min = 0;
+        columnsInput.max = 99;
+        this.#columnCount.subscribe({next: value => {
+            columnsInput.value = value;
+        }}, { getCurrent: true });
+        columnsContents.append(columnsInput);
+
+        const btnSaveColumns = SVG.createButton({
+            defaultState: {title: 'Save new column count', symbolId: '#svg-check'},
+            onClick: () => {
+                const newCount = Number(columnsInput.value);
+                const difference = newCount - this.#columnCount.getValue();
+
+                if (difference < 0) {
+                    // Ask for confirmation that data may be lost
+                    // modalPopupComponent.create()
+
+                    // btnColumns.classList.remove('active');
+                    // columnsContents.hidden = true;
+                    // columns.classList.remove('drawer');
+                    // this.#removeColumns(-difference, newCount)
+                    return;
+                }
+
+                if (difference > 0)
+                    this.#addColumns(difference, newCount);
+
+                btnColumns.classList.remove('active');
+                columnsContents.hidden = true;
+                columns.classList.remove('drawer');
+            },
+            appendTo: columnsContents
+        });
+        btnSaveColumns.classList.add('save');
+
+        const rows = document.createElement('toolbar-group');
+        tableContents.append(rows);
+        const rowsContents = document.createElement('toolbar-group');
+        rowsContents.hidden = true;
+
+        const btnRows = SVG.createButton({
+            defaultState: {title: 'Change row count', symbolId: '#svg-table-rows'},
+            onClick: () => {
+                btnRows.classList.toggle('active');
+                rowsContents.hidden = !rowsContents.hidden;
+                rows.classList.toggle('drawer');
+            },
+            appendTo: rows
+        });
+
+        rows.append(rowsContents);
+
+        const rowsInput = document.createElement('input');
+        rowsInput.type = 'number';
+        rowsInput.size = 2;
+        rowsInput.min = 0;
+        rowsInput.max = 99;
+        this.#rowCount.subscribe({next: value => {
+            rowsInput.value = value;
+        }}, { getCurrent: true });
+        rowsContents.append(rowsInput);
+
+        const btnSaveRows = SVG.createButton({
+            defaultState: {title: 'Save new row count', symbolId: '#svg-check'},
+            onClick: () => {
+                const newCount = Number(rowsInput.value);
+                const difference = newCount - this.#rowCount.getValue();
+
+                if (difference < 0) {
+                    // Ask for confirmation that data may be lost
+                    // modalPopupComponent.create():
+
+                    // btnRows.classList.remove('active');
+                    // rowsContents.hidden = true;
+                    // rows.classList.remove('drawer');
+                    // this.#removeRows(-difference, newCount)
+                    return;
+                }
+
+                if (difference > 0)
+                    this.#addRows(difference, newCount);
+
+                btnRows.classList.remove('active');
+                rowsContents.hidden = true;
+                rows.classList.remove('drawer');
+            },
+            appendTo: rowsContents
+        });
+        btnSaveRows.classList.add('save');
+
+        const btnCellType = SVG.createButton({
+            defaultState: {title: 'Toggle heading', symbolId: '#svg-table-header-cell'},
+            onClick: () => {
+                if (!(this.#activeElement instanceof HTMLTableCellElement))
+                    return console.error('Trying to toggle table cell mode without a table cell');
+
+                btnCellType.disabled = true;
+
+                const makeHeader = !btnCellType.classList.contains('active');
+                const oldCell = this.#activeElement;
+
+                const newCell = document.createElement(makeHeader ? 'th' : 'td');
+                newCell.append(...oldCell.childNodes);
+                newCell.contentEditable = 'plaintext-only';
+
+                if (makeHeader) {
+                    newCell.scope = oldCell.parentElement.parentElement.localName === 'thead'
+                        ? 'col'
+                        : 'row';
+                }
+
+                oldCell.replaceWith(newCell);
+                this.#activeElement = newCell;
+                newCell.focus();
+                btnCellType.classList.toggle('active', makeHeader);
+                btnCellType.disabled = false;
+            },
+            appendTo: cell,
+            disabled: true
+        });
+
+        const clickFocus = (event) => {
+            /** @type {HTMLElement} */
+            const target = event.target;
+            this.#activeElement = target;
+
+            btnCellType.disabled = !(target instanceof HTMLTableCellElement);
+            btnCellType.classList.toggle('active', target.localName === 'th');
+        };
+
+        this.#content.addEventListener('click', clickFocus);
+        this.#content.addEventListener('focusin', clickFocus);
+
+        this.#content.addEventListener('focusout', event => {
+            /** @type {HTMLElement} */
+            const target = event.target;
+
+            if (!this.#shadowRoot.contains(event.relatedTarget)) {
+                this.#activeElement = null;
+                btnCellType.disabled = true;
+                btnCellType.classList.remove('active');
+            }
+
+            if ( (target instanceof HTMLTableCellElement || target instanceof HTMLTableCaptionElement)
+                && !target.textContent.trim() )
+                target.textContent = '';
+        });
     }
 }
 
