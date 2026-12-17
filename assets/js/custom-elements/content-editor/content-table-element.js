@@ -278,7 +278,21 @@ export default class ContentTableElement extends HTMLElement {
      * @param {number} newTotal 
      */
     #addColumns(count, newTotal) {
-        // Add {count} cells/colls to each row, including any existing heads/foots
+        const colgroup = this.#colgroup;
+        const rows = this.#table.querySelectorAll('tr');
+
+        if (colgroup)
+            for (let i = 0; i < count; i++)
+                colgroup.append(document.createElement('col'));
+
+        for (const row of rows) {
+            for (let i = 0; i < count; i++) {
+                const cell = document.createElement('td');
+                cell.contentEditable = 'plaintext-only';
+                row.append(cell);
+            }
+        }
+
         this.#columnCount.setValue(newTotal);
     }
 
@@ -287,7 +301,19 @@ export default class ContentTableElement extends HTMLElement {
      * @param {number} newTotal 
      */
     #addRows(count, newTotal) {
-        // Add {count} rows and populate with #colCount cells
+        const body = this.#body;
+        const columnCount = this.#columnCount.getValue();
+
+        for (let r = 0; r < count; r++) {
+            const row = document.createElement('tr');
+            for (let c = 0; c < columnCount; c++) {
+                const cell = document.createElement('td');
+                cell.contentEditable = 'plaintext-only';
+                row.append(cell);
+            }
+            body.append(row);
+        }
+
         this.#rowCount.setValue(newTotal);
     }
 
@@ -296,7 +322,55 @@ export default class ContentTableElement extends HTMLElement {
      * @param {number} newTotal 
      */
     #removeColumns(count, newTotal) {
-        // Remove {count} cells/cols from each row, taking span attributes into account
+        const colgroup = this.#colgroup;
+        const rows = this.#table.querySelectorAll('tr');
+        
+        if (colgroup){
+            let removedCount = 0;
+            while (removedCount < count) {
+                /** @type {HTMLTableColElement} */
+                const col = colgroup.lastElementChild;
+                
+                const diff = count - (removedCount + col.span);
+                if (diff < 0) {
+                    col.span = col.span + diff;
+                    break;
+                }
+
+                col.remove();
+                removedCount++;
+            }
+        }
+
+        /** @type {{rows: number, columns: number}[]} */
+        let spans = [];
+        for (const row of rows) {
+            let removedCount = 0 + spans.map(s => s.columns).reduce((acc, cur) => acc + cur, 0);
+            spans = spans.filter(s => {
+                s.rows--;
+                return s.rows > 0;
+            });
+            while (removedCount < count) {
+                /** @type {HTMLTableCellElement} */
+                const cell = row.lastElementChild;
+
+                const remaining = count - removedCount;
+                const diff = remaining - cell.colSpan;
+
+                if (cell.rowSpan > 1) {
+                    spans.push({rows: cell.rowSpan - 1, columns: cell.colSpan + diff});
+                }
+
+                if  (diff < 0) {
+                    cell.colSpan = cell.colSpan - remaining;
+                    break;
+                }
+
+                cell.remove();
+                removedCount++;
+            }
+        }
+
         this.#columnCount.setValue(newTotal);
     }
 
@@ -305,7 +379,20 @@ export default class ContentTableElement extends HTMLElement {
      * @param {number} newTotal 
      */
     #removeRows(count, newTotal) {
-        // Remove bottom {count} rows
+        const body = this.#body;
+
+        for (let i = 0; i < count; i++)
+            body.lastElementChild.remove();
+
+        const rows = [...body.children].reverse();
+        for (let i = 0; i < rows.length; i++) {
+            [...rows[i].children].filter(/** @param {HTMLTableCellElement} cell */
+                    cell => cell.rowSpan > i+1
+                ).forEach(/** @param {HTMLTableCellElement} cell */
+                    cell => cell.rowSpan = i+1
+                );
+        }
+
         this.#rowCount.setValue(newTotal);
     }
 
@@ -404,13 +491,19 @@ export default class ContentTableElement extends HTMLElement {
                 const difference = newCount - this.#columnCount.getValue();
 
                 if (difference < 0) {
-                    // Ask for confirmation that data may be lost
-                    // modalPopupComponent.create()
-
-                    // btnColumns.classList.remove('active');
-                    // columnsContents.hidden = true;
-                    // columns.classList.remove('drawer');
-                    // this.#removeColumns(-difference, newCount)
+                    modalPopupComponent.create({
+                        title: 'Remove columns?',
+                        prompt: `Removing the last ${Math.abs(difference)} columns will delete any data in their cells.`,
+                        buttons: [
+                            { type: 'warn', text: 'Remove', callbackFn: () => {
+                                btnColumns.classList.remove('active');
+                                columnsContents.hidden = true;
+                                columns.classList.remove('drawer');
+                                this.#removeColumns(-difference, newCount)
+                            }},
+                            { type: 'secondary', text: 'Cancel' }
+                        ]
+                    });
                     return;
                 }
 
@@ -459,13 +552,19 @@ export default class ContentTableElement extends HTMLElement {
                 const difference = newCount - this.#rowCount.getValue();
 
                 if (difference < 0) {
-                    // Ask for confirmation that data may be lost
-                    // modalPopupComponent.create():
-
-                    // btnRows.classList.remove('active');
-                    // rowsContents.hidden = true;
-                    // rows.classList.remove('drawer');
-                    // this.#removeRows(-difference, newCount)
+                    modalPopupComponent.create({
+                        title: 'Remove rows?',
+                        prompt: `Removing the last ${Math.abs(difference)} rows will delete any data in their cells.`,
+                        buttons: [
+                            { type: 'warn', text: 'Remove', callbackFn: () => {
+                                btnRows.classList.remove('active');
+                                rowsContents.hidden = true;
+                                rows.classList.remove('drawer');
+                                this.#removeRows(-difference, newCount);
+                            }},
+                            { type: 'secondary', text: 'Cancel' }
+                        ]
+                    });
                     return;
                 }
 
