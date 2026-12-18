@@ -5244,6 +5244,18 @@ class ContentTableElement extends HTMLElement {
                 display: none !important;
             }
 
+            table {
+                border-collapse: collapse;
+            }
+
+            caption {
+                margin-bottom: var(--size-xs);
+            }
+
+            thead, tbody, tfoot {
+                border: var(--size-xs) solid var(--clr-dark);
+            }
+
             caption, td, th {
                 border: 1px solid black;
                 padding: var(--size-s);
@@ -5258,6 +5270,10 @@ class ContentTableElement extends HTMLElement {
             caption:empty::after { content: 'Caption'; }
             th:empty::after { content: 'Header'; }
             td:empty::after { content: 'Data cell'; }
+            thead th:empty::after { content: 'Head header'; }
+            thead td:empty::after { content: 'Head data'; }
+            tfoot th:empty::after { content: 'Foot header'; }
+            tfoot td:empty::after { content: 'Foot data'; }
 
             tr:has(> th[scope="row"]:hover) > *,
             .hover {
@@ -5298,6 +5314,10 @@ class ContentTableElement extends HTMLElement {
                 &.active {
                     background-color: var(--clr-primary-dark);
                     color: var(--clr-light);
+                }
+
+                &[disabled] {
+                    cursor: auto;
                 }
             }
 
@@ -5567,24 +5587,37 @@ class ContentTableElement extends HTMLElement {
     #setupToolbar() {
         const toolbar = this.#toolbar;
         const cell = document.createElement('toolbar-group');
+        const cellContents = document.createElement('toolbar-group');
         const table = document.createElement('toolbar-group');
         const tableContents = document.createElement('toolbar-group');
         tableContents.hidden = true;
+        cellContents.hidden = true;
 
         toolbar.append(cell);
         toolbar.append(table);
 
-        const btnSettings = SVG.createButton({
-            defaultState: {title: 'Table settings', symbolId: '#svg-gear'},
+        const btnEditTableProperties = SVG.createButton({
+            defaultState: {title: 'Edit table properties', symbolId: '#svg-table-edit'},
             onClick: () => {
-                btnSettings.classList.toggle('active');
+                btnEditTableProperties.classList.toggle('active');
                 tableContents.hidden = !tableContents.hidden;
                 table.classList.toggle('drawer')
             },
             appendTo: table
         });
 
+        const btnEditTableContent = SVG.createButton({
+            defaultState: {title: 'Edit table contents', symbolId: '#svg-table-cell-edit'},
+            onClick: () => {
+                btnEditTableContent.classList.toggle('active');
+                cellContents.hidden = !cellContents.hidden;
+                cell.classList.toggle('drawer');
+            },
+            appendTo: cell
+        });
+
         table.append(tableContents)
+        cell.append(cellContents);
 
         this.#btnCaption = SVG.createButton({
             defaultState: {title: 'Toggle table caption', symbolId: '#svg-table-caption'},
@@ -5747,8 +5780,11 @@ class ContentTableElement extends HTMLElement {
         });
         btnSaveRows.classList.add('save');
 
+        /** @type {HTMLButtonElement[]} */
+        const cellButtons = [];
+
         const btnCellType = SVG.createButton({
-            defaultState: {title: 'Toggle heading', symbolId: '#svg-table-header-cell'},
+            defaultState: {title: 'Toggle heading', symbolId: '#svg-table-cell-type'},
             onClick: () => {
                 if (!(this.#activeElement instanceof HTMLTableCellElement))
                     return console.error('Trying to toggle table cell mode without a table cell');
@@ -5774,16 +5810,74 @@ class ContentTableElement extends HTMLElement {
                 btnCellType.classList.toggle('active', makeHeader);
                 btnCellType.disabled = false;
             },
-            appendTo: cell,
+            appendTo: cellContents,
             disabled: true
         });
+        cellButtons.push(btnCellType);
+
+        const btnCellExtendRight = SVG.createButton({
+            defaultState: {title: 'Extend cell to the next column', symbolId: '#svg-table-cell-extend-right'},
+            appendTo: cellContents,
+            disabled: true
+        });
+        cellButtons.push(btnCellExtendRight);
+
+        const btnCellExtendDown = SVG.createButton({
+            defaultState: {title: 'Extend cell to the next row', symbolId: '#svg-table-cell-extend-down'},
+            appendTo: cellContents,
+            disabled: true
+        });
+        cellButtons.push(btnCellExtendDown);
+
+        const btnCellSplitHorizontally = SVG.createButton({
+            defaultState: {title: 'Split merged cell horizontally', symbolId: '#svg-table-cell-split-horizontally'},
+            appendTo: cellContents,
+            disabled: true
+        });
+        cellButtons.push(btnCellSplitHorizontally);
+
+        const btnCellSplitVertically = SVG.createButton({
+            defaultState: {title: 'Split merged cell vertically', symbolId: '#svg-table-cell-split-vertically'},
+            appendTo: cellContents,
+            disabled: true
+        });
+        cellButtons.push(btnCellSplitVertically);
+
+        const btnColumnLeft = SVG.createButton({
+            defaultState: {title: 'Create new column to the left', symbolId: '#svg-table-column-left'},
+            appendTo: cellContents,
+            disabled: true
+        });
+        cellButtons.push(btnColumnLeft);
+
+        const btnColumnRight = SVG.createButton({
+            defaultState: {title: 'Create new column to the right', symbolId: '#svg-table-column-right'},
+            appendTo: cellContents,
+            disabled: true
+        });
+        cellButtons.push(btnColumnRight);
+
+        const btnRowAbove = SVG.createButton({
+            defaultState: {title: 'Create new row above', symbolId: '#svg-table-row-above'},
+            appendTo: cellContents,
+            disabled: true
+        });
+        cellButtons.push(btnRowAbove);
+
+        const btnRowBelow = SVG.createButton({
+            defaultState: {title: 'Create new row below', symbolId: '#svg-table-row-below'},
+            appendTo: cellContents,
+            disabled: true
+        });
+        cellButtons.push(btnRowBelow);
 
         const clickFocus = (event) => {
             /** @type {HTMLElement} */
             const target = event.target;
             this.#activeElement = target;
 
-            btnCellType.disabled = !(target instanceof HTMLTableCellElement);
+            const isCell = target instanceof HTMLTableCellElement;
+            cellButtons.forEach(btn => btn.disabled = !isCell);
             btnCellType.classList.toggle('active', target.localName === 'th');
         };
 
@@ -5796,7 +5890,7 @@ class ContentTableElement extends HTMLElement {
 
             if (!this.#shadowRoot.contains(event.relatedTarget)) {
                 this.#activeElement = null;
-                btnCellType.disabled = true;
+                cellButtons.forEach(btn => btn.disabled = true);
                 btnCellType.classList.remove('active');
             }
 

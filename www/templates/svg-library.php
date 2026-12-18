@@ -41,7 +41,20 @@
     <symbol id="svg-last" viewBox="0 -960 960 960" fill="currentColor">
         <path d="m280-240-56-56 184-184-184-184 56-56 240 240-240 240Zm360 0v-480h80v480h-80Z"/>
     </symbol>
-    
+
+    <symbol id="svg-arrow-left" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M7.83,13l5.6,5.6L12,20L4,12l8-8l1.43,1.4L7.83,11H20v2H7.83Z"/>
+    </symbol>
+    <symbol id="svg-arrow-right" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M16.18,13H4V11H16.18l-5.6-5.6L12,4l8,8l-8,8l-1.42-1.4l5.6-5.6Z"/>
+    </symbol>
+    <symbol id="svg-arrow-up" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M11,20V7.82l-5.6,5.6L4,12l8-8l8,8l-1.4,1.42L13,7.82V20H11Z"/>
+    </symbol>
+    <symbol id="svg-arrow-down" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M11,4V16.18l-5.6-5.6L4,12l8,8l8-8l-1.4-1.43L13,16.18V4H11Z"/>
+    </symbol>
+
     <symbol id="svg-add" viewBox="0 -960 960 960" fill="currentColor">
         <path d="M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z"/>
     </symbol>
@@ -112,8 +125,35 @@
     <symbol id="svg-table-caption" viewBox="0 0 24 24" fill="currentColor">
         <path d="M4,15V13H14v2H4Zm0-4V9H20v2H4Z"/>
     </symbol>
+    <symbol id="svg-table-cell-edit" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3h8.93l-2,2H5V19H19V12.05l2-2V19q0,0.82-0.59,1.41T19,21H5Zm7-9ZM9,15V10.75l9.18-9.18q0.3-0.3 0.68-0.45q0.38-0.15 0.75-0.15q0.4,0 0.76,0.15q0.36,0.15 0.66,0.45L22.43,3q0.28,0.3 0.43,0.66T23,4.4T22.86,5.14T22.43,5.8L13.25,15H9ZM21.03,4.4L19.63,3l1.4,1.4ZM11,13h1.4l5.8-5.8L17.5,6.5L16.78,5.8L11,11.58V13Zm6.5-6.5L16.78,5.8L17.5,6.5l0.7,0.7L17.5,6.5Z"/>
+    </symbol>
+    <symbol id="svg-table-cell-extend-right" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M1,20V4H11V8H9V6H3V18H9V16h2v4H1Zm12,0V16h2v2h2v2H13Zm6,0V18h2V16h2v4H19ZM13,8V4h4V6H15V8H13Zm8,0V6H19V4h4V8H21ZM3,18V6V9v6v3Zm14-2l-1.4-1.4L17.18,13H6V11H17.18L15.6,9.4L17,8l4,4l-4,4Z"/>
+    </symbol>
+    <symbol id="svg-table-cell-extend-down" viewBox="0 0 24 24" fill="currentColor" transform="rotate(90)">
+        <path d="M1,20V4H11V8H9V6H3V18H9V16h2v4H1Zm12,0V16h2v2h2v2H13Zm6,0V18h2V16h2v4H19ZM13,8V4h4V6H15V8H13Zm8,0V6H19V4h4V8H21ZM3,18V6V9v6v3Zm14-2l-1.4-1.4L17.18,13H6V11H17.18L15.6,9.4L17,8l4,4l-4,4Z"/>
+    </symbol>
+    <symbol id="svg-table-cell-split-horizontally" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M5,20q-0.83,0-1.41-0.59T3,18V6Q3,5.18 3.59,4.59T5,4H9V6H5V18H9v2H5Zm6,2V2h2V4h6q0.83,0 1.41,0.59Q21,5.18 21,6V18q0,0.82-0.59,1.41T19,20H13v2H11Zm2-4h6V6H13V18ZM5,18V6V18Zm14,0V6V18Z"/>
+    </symbol>
+    <symbol id="svg-table-cell-split-vertically" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M6,21q-0.82,0-1.41-0.59T4,19V15H6v4H18V15h2v4q0,0.82-0.59,1.41T18,21H6ZM2,13V11H4V5Q4,4.17 4.59,3.59T6,3H18q0.82,0 1.41,0.59T20,5v6h2v2H2Zm4-2H18V5H6v6Zm12,8H6H18ZM18,5H6H18Z"/>
+    </symbol>
+    <symbol id="svg-table-cell-type" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M6,10h9V7H6v3ZM5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V19q0,0.82-0.59,1.41T19,21H5Zm0-2H19V5H5V19ZM5,5V19V5Z"/>
+    </symbol>
+    <symbol id="svg-table-column-left" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M20,19V5H14V19h6ZM4,21V17q0.25,0 0.49,0Q4.73,17 5,17t0.51,0T6,17v2h6V5H6V7Q5.75,7 5.51,7T5,7Q4.73,7 4.49,7T4,7V3H22V21H4Zm8-9Zm2,0H12h2Zm0,0ZM4,15V13H2V11H4V9H6v2H8v2H6v2H4Z"/>
+    </symbol>
+    <symbol id="svg-table-column-right" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M4,5V19h6V5H4ZM2,21V3H20V7q-0.25,0-0.49,0T19,7q-0.27,0-0.51,0T18,7V5H12V19h6V17q0.25,0 0.49,0T19,17q0.28,0 0.51,0T20,17v4H2Zm10-9Zm-2,0h2H10Zm0,0Zm8,3V13H16V11h2V9h2v2h2v2H20v2H18Z"/>
+    </symbol>
     <symbol id="svg-table-columns" viewBox="0 0 24 24" fill="currentColor">
         <path d="M4,18H8V6H4V18Zm6,0h4V6H10V18Zm6,0h4V6H16V18ZM4,20q-0.82,0-1.41-0.59T2,18V6Q2,5.18 2.59,4.59T4,4H20q0.83,0 1.41,0.59Q22,5.18 22,6V18q0,0.82-0.59,1.41T20,20H4Z"/>
+    </symbol>
+    <symbol id="svg-table-edit" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M5,13h6V9H5v4ZM5,7H19V5H5V7ZM5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5v6.3q-0.47-0.2-0.99-0.26T19,11.05q-0.52,0.1-1.01,0.34T17.1,12.02L16.13,13L11,18.1V21H5Zm0-2h6V15H5v4Zm8-6h3.13l0.98-0.98q0.4-0.4 0.89-0.64T19,11.05V9H13v4Zm0,9V18.93l5.53-5.5q0.22-0.22 0.5-0.32T19.58,13q0.3,0 0.57,0.11q0.27,0.11 0.5,0.34l0.93,0.93q0.2,0.22 0.31,0.5T22,15.43t-0.1,0.56T21.58,16.5L16.08,22H13Zm7.5-6.58L19.58,14.5l0.92,0.92Zm-6,5.08h0.95l3.03-3.05l-0.93-0.93L14.5,19.55V20.5Zm3.53-3.52l-0.48-0.45l0.93,0.93l-0.45-0.47Z"/>
     </symbol>
     <symbol id="svg-table-foot" viewBox="0 0 24 24" fill="currentColor">
         <path d="M3,21V19H21v2H3Zm2-4q-0.83,0-1.41-0.59T3,15V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V15q0,0.82-0.59,1.41T19,17H5Zm0-2H19V5H5V15Zm0,0V5V15Z"/>
@@ -121,8 +161,11 @@
     <symbol id="svg-table-head" viewBox="0 0 24 24" fill="currentColor">
         <path d="M3,5V3H21V5H3ZM19,7q0.83,0 1.41,0.59T21,9V19q0,0.82-0.59,1.41T19,21H5q-0.83,0-1.41-0.59T3,19V9Q3,8.17 3.59,7.59T5,7H19Zm0,2H5V19H19V9ZM5,9V19V9Z"/>
     </symbol>
-    <symbol id="svg-table-header-cell" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M6,10h9V7H6v3ZM5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V19q0,0.82-0.59,1.41T19,21H5Zm0-2H19V5H5V19ZM5,5V19V5Z"/>
+    <symbol id="svg-table-row-above" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M5,20H19V14H5v6Zm16,2H3V4H7Q7,4.25 7,4.49T7,5Q7,5.27 7,5.51T7,6H5v6H19V6H17q0-0.25 0-0.49T17,5q0-0.28 0-0.51T17,4h4V22ZM12,12Zm0,2V12v2Zm0,0ZM11,8V6H9V4h2V2h2V4h2V6H13V8H11Z"/>
+    </symbol>
+    <symbol id="svg-table-row-below" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M5,10H19V4H5v6ZM3,20V2H21V20H17q0-0.25 0-0.49T17,19t0-0.51T17,18h2V12H5v6H7q0,0.25 0,0.49T7,19t0,0.51T7,20H3Zm9-8Zm0-2v2V10Zm0,0ZM11,22V20H9V18h2V16h2v2h2v2H13v2H11Z"/>
     </symbol>
     <symbol id="svg-table-rows" viewBox="0 0 24 24" fill="currentColor">
         <path d="M19,19V16H5v3H19Zm0-5V10H5v4H19Zm0-6V5H5V8H19ZM5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V19q0,0.82-0.59,1.41T19,21H5Z"/>
