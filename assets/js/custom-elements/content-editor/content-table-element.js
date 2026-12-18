@@ -355,19 +355,20 @@ export default class ContentTableElement extends HTMLElement {
                 const cell = row.lastElementChild;
 
                 const remaining = count - removedCount;
-                const diff = remaining - cell.colSpan;
+                const { colSpan, rowSpan } = cell;
+                const diff = remaining - colSpan;
 
-                if (cell.rowSpan > 1) {
-                    spans.push({rows: cell.rowSpan - 1, columns: cell.colSpan + diff});
+                if (rowSpan > 1) {
+                    spans.push({rows: rowSpan - 1, columns: colSpan + diff});
                 }
 
                 if  (diff < 0) {
-                    cell.colSpan = cell.colSpan - remaining;
+                    cell.colSpan = colSpan - remaining;
                     break;
                 }
 
                 cell.remove();
-                removedCount++;
+                removedCount += colSpan;
             }
         }
 
